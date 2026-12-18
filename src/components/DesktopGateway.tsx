@@ -73,9 +73,9 @@ export function DesktopGateway() {
                 {city.headlineLines[0]} {city.headlineLines[1]}
               </h2>
 
-              <span className="picker-cta-btn mt-6 mb-[36px]">
+              <span className="picker-cta-btn mt-5 mb-[36px]">
                 <span>{city.ctaLabel}</span>
-                <ArrowRight className="w-[18px] h-[18px] text-white shrink-0" aria-hidden="true" />
+                <ArrowRight className="w-[15px] h-[15px] text-white shrink-0" aria-hidden="true" />
               </span>
             </div>
           </Link>
