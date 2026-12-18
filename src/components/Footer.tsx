@@ -91,18 +91,31 @@ export function Footer() {
           <div className="lg:col-span-5">
             <p className="label-kicker text-white/60 mb-4">Stay connected</p>
             <div className="flex flex-wrap items-center gap-2.5">
-              {SOCIAL_LINKS.map((item) => (
-                <a
-                  key={item.name}
-                  href={item.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`TOKEN2049 on ${item.name}`}
-                  className="w-[36px] h-[36px] rounded-[8px] border border-[var(--hairline-dark)] bg-[var(--frame-raised)] text-white flex items-center justify-center opacity-75 hover:opacity-100 hover:text-[var(--accent)] transition-all duration-200"
-                >
-                  <SocialGlyph name={item.name} />
-                </a>
-              ))}
+              {SOCIAL_LINKS.map((item) => {
+                const handleLabel =
+                  item.name === 'X'
+                    ? 'X/Twitter Handle'
+                    : item.name === 'Flickr'
+                      ? 'Flicker Handle'
+                      : item.name === 'YouTube'
+                        ? 'Youtube Handle'
+                        : item.name === 'LinkedIn'
+                          ? 'Linkedin Handle'
+                          : `${item.name} Handle`;
+                return (
+                  <a
+                    key={item.name}
+                    href={item.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={handleLabel}
+                    className="w-[36px] h-[36px] rounded-[8px] border border-[var(--hairline-dark)] bg-[var(--frame-raised)] text-white flex items-center justify-center opacity-75 hover:opacity-100 hover:text-[var(--accent)] transition-all duration-200"
+                  >
+                    <SocialGlyph name={item.name} />
+                    <span className="sr-only">{handleLabel}</span>
+                  </a>
+                );
+              })}
             </div>
           </div>
 
@@ -151,7 +164,7 @@ export function Footer() {
                         setEmail(e.target.value);
                         if (error) setError('');
                       }}
-                      placeholder="name@company.com"
+                      placeholder="Your Email Here"
                       autoComplete="email"
                       className="w-full bg-transparent border-0 border-b border-[var(--hairline-dark)] focus:border-white py-2.5 text-[15px] text-white placeholder:text-white/40 transition-colors duration-200"
                     />
@@ -195,7 +208,6 @@ export function Footer() {
           </div>
 
           <div className="md:col-span-3">
-            <p className="label-kicker text-white/45 mb-4">Information</p>
             <ul className="space-y-2.5 text-[14px]">
               <li>
                 <a
@@ -210,7 +222,7 @@ export function Footer() {
                   to="/terms"
                   className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
                 >
-                  Terms
+                  Terms &amp; Conditions
                 </Link>
               </li>
               <li>
@@ -218,7 +230,7 @@ export function Footer() {
                   to="/privacy"
                   className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
                 >
-                  Privacy
+                  Privacy Policy
                 </Link>
               </li>
               <li>
@@ -226,37 +238,20 @@ export function Footer() {
                   to="/dubai/agenda"
                   className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
                 >
-                  Mobile app
+                  Mobile App
                 </Link>
               </li>
             </ul>
           </div>
 
           <div className="md:col-span-3">
-            <p className="label-kicker text-white/45 mb-4">Events</p>
             <ul className="space-y-2.5 text-[14px]">
               <li>
                 <Link
                   to="/"
                   className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
                 >
-                  Country picker
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/dubai"
-                  className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
-                >
-                  Dubai
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/new-york"
-                  className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
-                >
-                  New York
+                  TOKEN2049 Global
                 </Link>
               </li>
               <li>
@@ -264,24 +259,32 @@ export function Footer() {
                   to="/singapore"
                   className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
                 >
-                  Singapore
+                  TOKEN2049 Singapore
                 </Link>
               </li>
               <li>
                 <Link
-                  to="/dubai/tickets"
+                  to="/dubai"
                   className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
                 >
-                  Tickets
+                  TOKEN2049 Dubai
                 </Link>
               </li>
               <li>
                 <Link
-                  to="/dubai/partners"
+                  to="/new-york"
                   className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
                 >
-                  Partners
+                  TOKEN2049 New York
                 </Link>
+              </li>
+              <li className="pt-1">
+                <a
+                  href="mailto:careers@token2049.com"
+                  className="label-kicker text-white/60 hover:text-[var(--accent)] transition-colors duration-200"
+                >
+                  CAREERS
+                </a>
               </li>
             </ul>
           </div>

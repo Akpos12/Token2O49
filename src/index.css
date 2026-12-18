@@ -127,7 +127,7 @@ h1[tabindex="-1"]:focus {
   height: 42px;
   padding-left: 18px;
   padding-right: 16px;
-  border-radius: 999px;
+  border-radius: 8px;
   background-color: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.28);
   color: #ffffff;
