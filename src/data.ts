@@ -1863,7 +1863,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     id: 'faq-5',
     question: 'Do you offer group or enterprise ticket rates?',
     answer:
-      'Teams purchasing five or more passes automatically receive a 10% group discount inside our Tickets checkout page, along with consolidated corporate invoicing and dedicated badge pickup.',
+      'Teams purchasing five or more passes automatically receive a 10% group discount inside our Tickets checkout page, along with consolidated crypto settlement and dedicated badge pickup.',
   },
 ];
 
@@ -1945,7 +1945,7 @@ export const PRIVACY_CLAUSES: LegalClause[] = [
   {
     number: '03',
     title: 'Payments, cancellations, and refunds',
-    body: 'For live registrations, billing records are retained solely to satisfy statutory accounting obligations, process permitted name transfers, and verify refund eligibility in the event of an edition cancellation. Sensitive card credentials are handled directly by PCI-compliant payment processors.',
+    body: 'For live registrations, billing records are retained solely to satisfy statutory accounting obligations, process permitted name transfers, and verify refund eligibility in the event of an edition cancellation. Onchain settlement references and transaction receipts are handled exclusively for pass verification and refund processing.',
   },
   {
     number: '04',

@@ -3,9 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
-  Building2,
   Check,
-  CreditCard,
   Minus,
   Plus,
   Printer,
@@ -23,7 +21,7 @@ import { Section } from '../components/Section';
 import { Accordion } from '../components/Accordion';
 import { Button } from '../components/Button';
 
-type PaymentMethod = 'card' | 'crypto' | 'invoice';
+type CryptoAsset = 'USDC' | 'USDT' | 'ETH' | 'BTC';
 
 interface SavedBooking {
   reference: string;
@@ -37,7 +35,7 @@ interface SavedBooking {
   promoDiscount: number;
   promoCode: string | null;
   total: number;
-  paymentMethod: PaymentMethod;
+  paymentMethod: string;
   attendee: {
     fullName: string;
     email: string;
@@ -93,7 +91,7 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
     city.slug === 'dubai' ? 'United Arab Emirates' : city.slug === 'singapore' ? 'Singapore' : 'United States'
   );
   const [assignLater, setAssignLater] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('card');
+  const [cryptoAsset, setCryptoAsset] = useState<CryptoAsset>('USDC');
   const [agreedTerms, setAgreedTerms] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirmedBooking, setConfirmedBooking] = useState<SavedBooking | null>(null);
@@ -183,7 +181,7 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
       promoDiscount: totals.promoDiscount,
       promoCode: appliedPromo,
       total: totals.total,
-      paymentMethod,
+      paymentMethod: `Crypto (${cryptoAsset})`,
       attendee: {
         fullName: fullName.trim(),
         email: email.trim(),
@@ -218,24 +216,26 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
     content: item.answer,
   }));
 
-  const paymentOptions: { id: PaymentMethod; title: string; subtitle: string; icon: React.ReactNode }[] = [
+  const cryptoOptions: { id: CryptoAsset; title: string; subtitle: string }[] = [
     {
-      id: 'card',
-      title: 'Credit / Debit Card',
-      subtitle: 'Visa, Mastercard, American Express',
-      icon: <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />,
+      id: 'USDC',
+      title: 'USDC',
+      subtitle: 'Ethereum · Solana · Base · Polygon',
     },
     {
-      id: 'crypto',
-      title: 'Crypto Payment',
-      subtitle: 'USDC, USDT, BTC, ETH — instant settlement',
-      icon: <Wallet className="w-4 h-4 shrink-0" aria-hidden="true" />,
+      id: 'USDT',
+      title: 'USDT',
+      subtitle: 'Ethereum · TRON · Arbitrum',
     },
     {
-      id: 'invoice',
-      title: 'Corporate Invoice',
-      subtitle: 'Bank wire transfer · net 7 days for teams',
-      icon: <Building2 className="w-4 h-4 shrink-0" aria-hidden="true" />,
+      id: 'ETH',
+      title: 'ETH',
+      subtitle: 'Ethereum Mainnet · Instant finality',
+    },
+    {
+      id: 'BTC',
+      title: 'BTC',
+      subtitle: 'Bitcoin Network · Direct settlement',
     },
   ];
 
@@ -380,8 +380,8 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
                 </span>
               </div>
               <p className="text-[12px] text-[var(--ink-soft)] pt-1">
-                Payment method selected: <span className="capitalize text-[var(--ink)] font-medium">{confirmedBooking.paymentMethod}</span>.
-                This is a client-side booking preview stored in your browser — no real payment has been charged.
+                Payment method selected: <span className="text-[var(--ink)] font-medium">{confirmedBooking.paymentMethod}</span>.
+                This is a client-side booking preview stored in your browser — no real transaction has been submitted.
               </p>
             </div>
 
@@ -543,7 +543,7 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
                     <div>
                       <h2 className="text-[20px] font-semibold text-[var(--ink)]">Primary attendee details</h2>
                       <p className="text-[13px] text-[var(--ink-soft)] mt-1">
-                        Credentials and invoice confirmation will be linked to this email address.
+                        Pass credentials and confirmation receipt will be linked to this email address.
                       </p>
                     </div>
 
@@ -652,23 +652,29 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
                     </label>
                   </div>
 
-                  {/* Payment method */}
+                  {/* Crypto Payment */}
                   <div className="rounded-[8px] border border-[var(--hairline)] p-6 space-y-4 bg-[var(--canvas)]">
-                    <div>
-                      <h2 className="text-[20px] font-semibold text-[var(--ink)]">Payment method</h2>
-                      <p className="text-[13px] text-[var(--ink-soft)] mt-1">
-                        Preview mode — no payment information is charged or sent to external servers.
-                      </p>
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <p className="label-kicker text-[var(--accent)] mb-1">Crypto-only checkout</p>
+                        <h2 className="text-[20px] font-semibold text-[var(--ink)]">Crypto Payment</h2>
+                        <p className="text-[13px] text-[var(--ink-soft)] mt-1">
+                          Select your settlement currency — preview mode, no onchain funds are charged.
+                        </p>
+                      </div>
+                      <div className="w-10 h-10 rounded-[6px] border border-[var(--hairline)] bg-[#f4f7fc] flex items-center justify-center text-[var(--ink)] shrink-0">
+                        <Wallet className="w-4 h-4" aria-hidden="true" />
+                      </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      {paymentOptions.map((opt) => {
-                        const active = paymentMethod === opt.id;
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      {cryptoOptions.map((opt) => {
+                        const active = cryptoAsset === opt.id;
                         return (
                           <button
                             key={opt.id}
                             type="button"
-                            onClick={() => setPaymentMethod(opt.id)}
+                            onClick={() => setCryptoAsset(opt.id)}
                             aria-pressed={active}
                             className={`text-left p-4 rounded-[6px] border transition-colors duration-200 cursor-pointer flex flex-col gap-2 ${
                               active
@@ -677,9 +683,9 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2 text-[var(--ink)]">
-                              {opt.icon}
+                              <span className="text-[14px] font-semibold text-[var(--ink)]">{opt.title}</span>
                               <span
-                                className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                                className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
                                   active ? 'border-[var(--accent)] bg-[var(--accent)]' : 'border-[var(--hairline)]'
                                 }`}
                                 aria-hidden="true"
@@ -687,7 +693,6 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
                                 {active && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
                               </span>
                             </div>
-                            <p className="text-[14px] font-semibold text-[var(--ink)]">{opt.title}</p>
                             <p className="text-[12px] text-[var(--ink-soft)] leading-[1.4]">{opt.subtitle}</p>
                           </button>
                         );
