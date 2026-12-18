@@ -269,6 +269,14 @@ export function Footer() {
               </li>
               <li>
                 <Link
+                  to="/dubai/tickets"
+                  className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
+                >
+                  Tickets
+                </Link>
+              </li>
+              <li>
+                <Link
                   to="/dubai/partners"
                   className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
                 >

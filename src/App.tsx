@@ -7,18 +7,26 @@ import {
   useLocation,
   useParams,
 } from 'react-router-dom';
-import { CITY_MAP, CitySlug, TICKET_TIERS } from './data';
+import { CITY_MAP, CITY_TICKET_TIERS, CitySlug } from './data';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
-import { TicketModal } from './components/TicketModal';
 import { Home } from './pages/Home';
 import { City } from './pages/City';
 import { Speakers } from './pages/Speakers';
 import { Agenda } from './pages/Agenda';
 import { Partners } from './pages/Partners';
+import { Tickets } from './pages/Tickets';
 import { Legal } from './pages/Legal';
 
-const CART_STORAGE_KEY = 'token2049_ticket_cart';
+const CART_STORAGE_KEY = 'token2049_ticket_carts_v2';
+
+type CartByCity = Record<CitySlug, Record<string, number>>;
+
+const DEFAULT_CART_BY_CITY: CartByCity = {
+  dubai: { 'super-early-bird': 1 },
+  'new-york': { 'super-early-bird': 1 },
+  singapore: { 'super-early-bird': 1 },
+};
 
 function isValidCity(value: string | undefined): value is CitySlug {
   return value === 'dubai' || value === 'singapore' || value === 'new-york';
@@ -55,10 +63,10 @@ function ScrollAndFocusManager({
   return null;
 }
 
-function CityRoute({ onOpenTickets }: { onOpenTickets: () => void }) {
+function CityRoute() {
   const { city } = useParams();
   if (!isValidCity(city)) return <Navigate to="/dubai" replace />;
-  return <City city={CITY_MAP[city]} onOpenTickets={onOpenTickets} />;
+  return <City city={CITY_MAP[city]} />;
 }
 
 function SpeakersRoute() {
@@ -67,10 +75,10 @@ function SpeakersRoute() {
   return <Speakers city={CITY_MAP[city]} />;
 }
 
-function AgendaRoute({ onOpenTickets }: { onOpenTickets: () => void }) {
+function AgendaRoute() {
   const { city } = useParams();
   if (!isValidCity(city)) return <Navigate to="/dubai/agenda" replace />;
-  return <Agenda city={CITY_MAP[city]} onOpenTickets={onOpenTickets} />;
+  return <Agenda city={CITY_MAP[city]} />;
 }
 
 function PartnersRoute() {
@@ -79,42 +87,78 @@ function PartnersRoute() {
   return <Partners city={CITY_MAP[city]} />;
 }
 
+function TicketsRoute({
+  cartByCity,
+  onUpdateCart,
+  onClearCityCart,
+}: {
+  cartByCity: CartByCity;
+  onUpdateCart: (citySlug: CitySlug, tierId: string, delta: number) => void;
+  onClearCityCart: (citySlug: CitySlug) => void;
+}) {
+  const { city } = useParams();
+  if (!isValidCity(city)) return <Navigate to="/dubai/tickets" replace />;
+  return (
+    <Tickets
+      city={CITY_MAP[city]}
+      cartByCity={cartByCity}
+      onUpdateCart={onUpdateCart}
+      onClearCityCart={onClearCityCart}
+    />
+  );
+}
+
 function AppShell() {
   const location = useLocation();
   const isPicker = location.pathname === '/';
 
   const [activeCity, setActiveCity] = useState<CitySlug>('dubai');
-  const [ticketModalOpen, setTicketModalOpen] = useState(false);
-  const [cart, setCart] = useState<Record<string, number>>(() => {
+  const [cartByCity, setCartByCity] = useState<CartByCity>(() => {
     try {
       const raw = window.localStorage.getItem(CART_STORAGE_KEY);
-      if (raw) return JSON.parse(raw) as Record<string, number>;
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<CartByCity>;
+        return {
+          dubai: parsed.dubai || DEFAULT_CART_BY_CITY.dubai,
+          'new-york': parsed['new-york'] || DEFAULT_CART_BY_CITY['new-york'],
+          singapore: parsed.singapore || DEFAULT_CART_BY_CITY.singapore,
+        };
+      }
     } catch {
       // Ignore storage errors
     }
-    return { 'early-bird': 1 };
+    return DEFAULT_CART_BY_CITY;
   });
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartByCity));
     } catch {
       // Ignore storage errors
     }
-  }, [cart]);
+  }, [cartByCity]);
 
-  const handleUpdateCart = (tierId: string, delta: number) => {
-    setCart((prev) => {
-      const nextQty = Math.max(0, Math.min(20, (prev[tierId] || 0) + delta));
-      return { ...prev, [tierId]: nextQty };
+  const handleUpdateCart = (citySlug: CitySlug, tierId: string, delta: number) => {
+    setCartByCity((prev) => {
+      const current = prev[citySlug] || {};
+      const nextQty = Math.max(0, Math.min(20, (current[tierId] || 0) + delta));
+      return {
+        ...prev,
+        [citySlug]: { ...current, [tierId]: nextQty },
+      };
     });
   };
 
-  const handleClearCart = () => {
-    setCart({});
+  const handleClearCityCart = (citySlug: CitySlug) => {
+    setCartByCity((prev) => ({
+      ...prev,
+      [citySlug]: {},
+    }));
   };
 
-  const ticketCount = TICKET_TIERS.reduce((sum, t) => sum + (cart[t.id] || 0), 0);
+  const activeTiers = CITY_TICKET_TIERS[activeCity];
+  const activeCart = cartByCity[activeCity] || {};
+  const ticketCount = activeTiers.reduce((sum, t) => sum + (activeCart[t.id] || 0), 0);
 
   return (
     <div className="page flex flex-col bg-[var(--frame)] text-[var(--ink-invert)]">
@@ -127,13 +171,7 @@ function AppShell() {
 
       <ScrollAndFocusManager onCityDetect={setActiveCity} />
 
-      {!isPicker && (
-        <Header
-          activeCity={activeCity}
-          ticketCount={ticketCount}
-          onOpenTickets={() => setTicketModalOpen(true)}
-        />
-      )}
+      {!isPicker && <Header activeCity={activeCity} ticketCount={ticketCount} />}
 
       <main
         id="main-content"
@@ -143,30 +181,25 @@ function AppShell() {
           <Route path="/" element={<Home />} />
           <Route path="/terms" element={<Legal variant="terms" />} />
           <Route path="/privacy" element={<Legal variant="privacy" />} />
-          <Route
-            path="/:city"
-            element={<CityRoute onOpenTickets={() => setTicketModalOpen(true)} />}
-          />
+          <Route path="/:city" element={<CityRoute />} />
           <Route path="/:city/speakers" element={<SpeakersRoute />} />
-          <Route
-            path="/:city/agenda"
-            element={<AgendaRoute onOpenTickets={() => setTicketModalOpen(true)} />}
-          />
+          <Route path="/:city/agenda" element={<AgendaRoute />} />
           <Route path="/:city/partners" element={<PartnersRoute />} />
+          <Route
+            path="/:city/tickets"
+            element={
+              <TicketsRoute
+                cartByCity={cartByCity}
+                onUpdateCart={handleUpdateCart}
+                onClearCityCart={handleClearCityCart}
+              />
+            }
+          />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
 
       <Footer />
-
-      <TicketModal
-        open={ticketModalOpen}
-        onClose={() => setTicketModalOpen(false)}
-        city={CITY_MAP[activeCity]}
-        cart={cart}
-        onUpdateCart={handleUpdateCart}
-        onClearCart={handleClearCart}
-      />
     </div>
   );
 }

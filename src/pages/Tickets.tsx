@@ -1,0 +1,843 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Building2,
+  Check,
+  CreditCard,
+  Minus,
+  Plus,
+  Printer,
+  ShieldCheck,
+  Wallet,
+} from 'lucide-react';
+import {
+  CITIES,
+  CITY_TICKET_TIERS,
+  CityInfo,
+  CitySlug,
+  FAQ_ITEMS,
+} from '../data';
+import { Section } from '../components/Section';
+import { Accordion } from '../components/Accordion';
+import { Button } from '../components/Button';
+
+type PaymentMethod = 'card' | 'crypto' | 'invoice';
+
+interface SavedBooking {
+  reference: string;
+  citySlug: CitySlug;
+  cityName: string;
+  dates: string;
+  venue: string;
+  items: { id: string; name: string; qty: number; price: number }[];
+  subtotal: number;
+  groupDiscount: number;
+  promoDiscount: number;
+  promoCode: string | null;
+  total: number;
+  paymentMethod: PaymentMethod;
+  attendee: {
+    fullName: string;
+    email: string;
+    company: string;
+    jobTitle: string;
+    country: string;
+    assignLater: boolean;
+  };
+  createdAt: string;
+}
+
+const BOOKINGS_STORAGE_KEY = 'token2049_saved_bookings';
+
+interface TicketsProps {
+  city: CityInfo;
+  cartByCity: Record<CitySlug, Record<string, number>>;
+  onUpdateCart: (citySlug: CitySlug, tierId: string, delta: number) => void;
+  onClearCityCart: (citySlug: CitySlug) => void;
+}
+
+const COUNTRIES = [
+  'United States',
+  'United Arab Emirates',
+  'Singapore',
+  'United Kingdom',
+  'Switzerland',
+  'Germany',
+  'France',
+  'Hong Kong',
+  'Japan',
+  'South Korea',
+  'Australia',
+  'Canada',
+  'Netherlands',
+  'India',
+  'Other',
+];
+
+export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: TicketsProps) {
+  const tiers = CITY_TICKET_TIERS[city.slug];
+  const cityCart = cartByCity[city.slug] || {};
+
+  const [step, setStep] = useState<'select' | 'details' | 'confirmed'>('select');
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedPromo, setAppliedPromo] = useState<string | null>(null);
+  const [promoFeedback, setPromoFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [company, setCompany] = useState('');
+  const [jobTitle, setJobTitle] = useState('');
+  const [country, setCountry] = useState(
+    city.slug === 'dubai' ? 'United Arab Emirates' : city.slug === 'singapore' ? 'Singapore' : 'United States'
+  );
+  const [assignLater, setAssignLater] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('card');
+  const [agreedTerms, setAgreedTerms] = useState(true);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [confirmedBooking, setConfirmedBooking] = useState<SavedBooking | null>(null);
+
+  // Reset confirmation view cleanly when switching cities
+  useEffect(() => {
+    setStep('select');
+    setConfirmedBooking(null);
+    setErrors({});
+    setCountry(
+      city.slug === 'dubai' ? 'United Arab Emirates' : city.slug === 'singapore' ? 'Singapore' : 'United States'
+    );
+  }, [city.slug]);
+
+  const totals = useMemo(() => {
+    const items = tiers
+      .map((tier) => ({
+        id: tier.id,
+        name: tier.name,
+        qty: cityCart[tier.id] || 0,
+        price: tier.price,
+      }))
+      .filter((i) => i.qty > 0);
+    const passCount = items.reduce((sum, i) => sum + i.qty, 0);
+    const subtotal = items.reduce((sum, i) => sum + i.qty * i.price, 0);
+    const groupDiscount = passCount >= 5 ? Math.round(subtotal * 0.1) : 0;
+    const afterGroup = subtotal - groupDiscount;
+    const promoDiscount = appliedPromo === 'TOKEN10' ? Math.round(afterGroup * 0.1) : 0;
+    const total = Math.max(0, afterGroup - promoDiscount);
+    return { items, passCount, subtotal, groupDiscount, promoDiscount, total };
+  }, [tiers, cityCart, appliedPromo]);
+
+  const handleApplyPromo = (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = promoInput.trim().toUpperCase();
+    if (!code) {
+      setPromoFeedback({ type: 'err', text: 'Enter a promo code to apply.' });
+      return;
+    }
+    if (code === 'TOKEN10') {
+      setAppliedPromo(code);
+      setPromoFeedback({ type: 'ok', text: 'TOKEN10 applied — 10% off your order.' });
+    } else {
+      setAppliedPromo(null);
+      setPromoFeedback({ type: 'err', text: 'Code not recognized. Try TOKEN10 for 10% off.' });
+    }
+  };
+
+  const handleContinueToDetails = () => {
+    if (totals.passCount === 0) return;
+    setStep('details');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSubmitRegistration = (e: React.FormEvent) => {
+    e.preventDefault();
+    const nextErrors: Record<string, string> = {};
+    if (totals.passCount === 0) {
+      nextErrors.passes = 'Please select at least one pass.';
+    }
+    if (fullName.trim().length < 2) {
+      nextErrors.fullName = 'Please enter the primary attendee or billing contact name.';
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      nextErrors.email = 'Please enter a valid work email address.';
+    }
+    if (company.trim().length < 2) {
+      nextErrors.company = 'Please enter your company or project name.';
+    }
+    if (!agreedTerms) {
+      nextErrors.terms = 'Please accept the Terms and Conditions to continue.';
+    }
+
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    const randomDigits = Math.floor(1000 + Math.random() * 9000);
+    const booking: SavedBooking = {
+      reference: `T2049-${city.code}-${randomDigits}`,
+      citySlug: city.slug,
+      cityName: city.name,
+      dates: city.dates,
+      venue: city.venue,
+      items: totals.items,
+      subtotal: totals.subtotal,
+      groupDiscount: totals.groupDiscount,
+      promoDiscount: totals.promoDiscount,
+      promoCode: appliedPromo,
+      total: totals.total,
+      paymentMethod,
+      attendee: {
+        fullName: fullName.trim(),
+        email: email.trim(),
+        company: company.trim(),
+        jobTitle: jobTitle.trim() || 'Delegate',
+        country,
+        assignLater,
+      },
+      createdAt: new Date().toLocaleDateString('en-US', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+      }),
+    };
+
+    try {
+      const existingRaw = window.localStorage.getItem(BOOKINGS_STORAGE_KEY);
+      const existing: SavedBooking[] = existingRaw ? JSON.parse(existingRaw) : [];
+      window.localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify([booking, ...existing].slice(0, 10)));
+    } catch {
+      // Ignore storage errors
+    }
+
+    setConfirmedBooking(booking);
+    setStep('confirmed');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const faqAccordionItems = FAQ_ITEMS.map((item) => ({
+    id: item.id,
+    title: item.question,
+    content: item.answer,
+  }));
+
+  const paymentOptions: { id: PaymentMethod; title: string; subtitle: string; icon: React.ReactNode }[] = [
+    {
+      id: 'card',
+      title: 'Credit / Debit Card',
+      subtitle: 'Visa, Mastercard, American Express',
+      icon: <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />,
+    },
+    {
+      id: 'crypto',
+      title: 'Crypto Payment',
+      subtitle: 'USDC, USDT, BTC, ETH — instant settlement',
+      icon: <Wallet className="w-4 h-4 shrink-0" aria-hidden="true" />,
+    },
+    {
+      id: 'invoice',
+      title: 'Corporate Invoice',
+      subtitle: 'Bank wire transfer · net 7 days for teams',
+      icon: <Building2 className="w-4 h-4 shrink-0" aria-hidden="true" />,
+    },
+  ];
+
+  return (
+    <div className="bg-[var(--canvas)] text-[var(--ink)]">
+      {/* Page header */}
+      <Section className="pb-[28px] lg:pb-[36px]" dotted>
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div>
+            <p className="label-kicker text-[var(--ink-soft)] mb-3">
+              TOKEN2049 {city.name} · {city.dates} · {city.venue}
+            </p>
+            <h1
+              tabIndex={-1}
+              className="text-[32px] sm:text-[42px] font-semibold tracking-[-0.025em] leading-[1.1] text-[var(--ink)]"
+            >
+              Book your passes
+            </h1>
+            <p className="mt-3 text-[15px] text-[var(--ink-soft)] max-w-[60ch]">
+              Select your pass tier for TOKEN2049 {city.name}. Teams registering 5 or more passes
+              automatically receive 10% off.
+            </p>
+          </div>
+
+          {/* City switcher tabs */}
+          <div className="flex flex-wrap items-center gap-2" role="navigation" aria-label="Choose event city">
+            {CITIES.map((c) => {
+              const active = c.slug === city.slug;
+              return (
+                <Link
+                  key={c.slug}
+                  to={`/${c.slug}/tickets`}
+                  className={`px-4 py-2 rounded-[6px] text-[12px] font-medium whitespace-nowrap transition-colors duration-200 border ${
+                    active
+                      ? 'bg-[var(--ink)] text-white border-[var(--ink)]'
+                      : 'bg-[var(--canvas)] text-[var(--ink)] border-[var(--hairline)] hover:border-[var(--ink)]'
+                  }`}
+                >
+                  {c.name}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Clean 3-step indicator */}
+        <ol className="mt-8 pt-6 border-t border-[var(--hairline)] flex flex-wrap items-center gap-x-8 gap-y-3 text-[13px]">
+          {[
+            { id: 'select', num: '01', label: 'Select Passes' },
+            { id: 'details', num: '02', label: 'Attendee & Payment' },
+            { id: 'confirmed', num: '03', label: 'Confirmation' },
+          ].map((s) => {
+            const isCurrent = step === s.id;
+            const isDone =
+              (step === 'details' && s.id === 'select') ||
+              (step === 'confirmed' && (s.id === 'select' || s.id === 'details'));
+            return (
+              <li
+                key={s.id}
+                className={`inline-flex items-center gap-2.5 ${
+                  isCurrent ? 'text-[var(--ink)] font-semibold' : isDone ? 'text-[var(--accent)] font-medium' : 'text-[var(--ink-soft)]'
+                }`}
+              >
+                <span className="tabular-nums text-[11px]">{isDone ? '✓' : s.num}</span>
+                <span>{s.label}</span>
+              </li>
+            );
+          })}
+        </ol>
+      </Section>
+
+      {/* Main Booking Grid */}
+      <Section className="pt-0 lg:pt-0">
+        {step === 'confirmed' && confirmedBooking ? (
+          <div className="max-w-[780px] rounded-[8px] border border-[var(--hairline)] bg-[var(--canvas)] p-6 sm:p-10 space-y-8">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-6 border-b border-[var(--hairline)]">
+              <div className="space-y-2">
+                <div className="w-11 h-11 rounded-full bg-[var(--frame)] flex items-center justify-center mb-3">
+                  <Check className="w-5 h-5 text-[var(--accent-light)]" strokeWidth={2.5} aria-hidden="true" />
+                </div>
+                <p className="label-kicker text-[var(--ink-soft)]">Registration saved locally</p>
+                <h2 className="text-[26px] sm:text-[30px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
+                  Booking confirmed for {confirmedBooking.cityName}
+                </h2>
+                <p className="text-[14px] text-[var(--ink-soft)]">
+                  Reference <span className="font-mono text-[var(--ink)] font-semibold">{confirmedBooking.reference}</span> · {confirmedBooking.createdAt}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-[6px] border border-[var(--hairline)] text-[13px] font-medium text-[var(--ink)] hover:border-[var(--ink)] transition-colors duration-200 cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <Printer className="w-4 h-4" aria-hidden="true" />
+                <span>Print receipt</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-[14px]">
+              <div>
+                <p className="label-kicker text-[var(--ink-soft)] mb-2">Event details</p>
+                <p className="font-semibold text-[var(--ink)]">TOKEN2049 {confirmedBooking.cityName}</p>
+                <p className="text-[var(--ink-soft)] mt-0.5">{confirmedBooking.dates}</p>
+                <p className="text-[var(--ink-soft)]">{confirmedBooking.venue}</p>
+              </div>
+              <div>
+                <p className="label-kicker text-[var(--ink-soft)] mb-2">Primary contact</p>
+                <p className="font-semibold text-[var(--ink)]">{confirmedBooking.attendee.fullName}</p>
+                <p className="text-[var(--ink-soft)] mt-0.5">{confirmedBooking.attendee.jobTitle} · {confirmedBooking.attendee.company}</p>
+                <p className="text-[var(--ink-soft)]">{confirmedBooking.attendee.email}</p>
+              </div>
+            </div>
+
+            <div className="border-t border-[var(--hairline)] pt-6 space-y-3">
+              <p className="label-kicker text-[var(--ink-soft)]">Passes reserved</p>
+              {confirmedBooking.items.map((item) => (
+                <div key={item.id} className="flex items-center justify-between text-[14px]">
+                  <span className="text-[var(--ink)]">
+                    {item.qty} × {item.name}
+                  </span>
+                  <span className="font-medium text-[var(--ink)] tabular-nums">
+                    ${(item.qty * item.price).toLocaleString()}
+                  </span>
+                </div>
+              ))}
+              {confirmedBooking.groupDiscount > 0 && (
+                <div className="flex items-center justify-between text-[14px] text-[var(--accent-deep)]">
+                  <span>Group discount (5+ passes, 10%)</span>
+                  <span className="tabular-nums">−${confirmedBooking.groupDiscount.toLocaleString()}</span>
+                </div>
+              )}
+              {confirmedBooking.promoDiscount > 0 && (
+                <div className="flex items-center justify-between text-[14px] text-[var(--accent-deep)]">
+                  <span>Promo code ({confirmedBooking.promoCode})</span>
+                  <span className="tabular-nums">−${confirmedBooking.promoDiscount.toLocaleString()}</span>
+                </div>
+              )}
+              <div className="pt-4 border-t border-[var(--hairline)] flex items-baseline justify-between">
+                <span className="text-[14px] font-semibold text-[var(--ink)]">Total (USD)</span>
+                <span className="text-[26px] font-semibold text-[var(--ink)] tabular-nums">
+                  ${confirmedBooking.total.toLocaleString()}
+                </span>
+              </div>
+              <p className="text-[12px] text-[var(--ink-soft)] pt-1">
+                Payment method selected: <span className="capitalize text-[var(--ink)] font-medium">{confirmedBooking.paymentMethod}</span>.
+                This is a client-side booking preview stored in your browser — no real payment has been charged.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <Button variant="primary" size="md" to={`/${city.slug}`}>
+                <span>Back to {city.name}</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </Button>
+              <Button variant="secondary" size="md" to={`/${city.slug}/speakers`}>
+                <span>Explore {city.name} speakers</span>
+              </Button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClearCityCart(city.slug);
+                  setAppliedPromo(null);
+                  setPromoInput('');
+                  setPromoFeedback(null);
+                  setStep('select');
+                }}
+                className="text-[13px] font-medium text-[var(--ink-soft)] hover:text-[var(--ink)] px-3 py-2 cursor-pointer"
+              >
+                Start a new booking
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+            {/* Left column: Pass Selection OR Attendee Details Form */}
+            <div className="lg:col-span-8 space-y-5">
+              {step === 'select' ? (
+                <>
+                  {tiers.map((tier) => {
+                    const qty = cityCart[tier.id] || 0;
+                    const selected = qty > 0;
+                    return (
+                      <div
+                        key={tier.id}
+                        className={`rounded-[8px] border p-6 transition-colors duration-200 bg-[var(--canvas)] ${
+                          selected ? 'border-[var(--ink)]' : 'border-[var(--hairline)] hover:border-[#b3c2dd]'
+                        }`}
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-[12px] text-[var(--ink-soft)] mb-2">
+                              <span className="font-semibold text-[var(--accent)]">{tier.label}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>{tier.availability}</span>
+                            </div>
+
+                            <h2 className="text-[22px] font-semibold text-[var(--ink)] tracking-[-0.015em]">
+                              {tier.name}
+                            </h2>
+                            <p className="mt-2 text-[14px] text-[var(--ink-soft)] leading-[1.6] max-w-[54ch]">
+                              {tier.description}
+                            </p>
+
+                            <ul className="mt-4 space-y-1.5">
+                              {tier.perks.map((perk) => (
+                                <li key={perk} className="flex items-start gap-2.5 text-[13px] text-[var(--ink)]">
+                                  <Check className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" aria-hidden="true" />
+                                  <span>{perk}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+
+                          <div className="flex sm:flex-col items-center sm:items-end justify-between gap-4 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-[var(--hairline)]">
+                            <div className="sm:text-right">
+                              <div className="flex items-baseline gap-2 sm:justify-end">
+                                <span className="text-[28px] font-semibold text-[var(--ink)] tabular-nums leading-none">
+                                  ${tier.price.toLocaleString()}
+                                </span>
+                                {tier.originalPrice && (
+                                  <span className="text-[14px] text-[var(--ink-soft)] line-through tabular-nums">
+                                    ${tier.originalPrice.toLocaleString()}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-[var(--ink-soft)] mt-1">USD · excl. local tax</p>
+                            </div>
+
+                            <div className="flex items-center border border-[var(--hairline)] rounded-[6px] bg-[var(--canvas)]">
+                              <button
+                                type="button"
+                                onClick={() => onUpdateCart(city.slug, tier.id, -1)}
+                                disabled={qty === 0}
+                                aria-label={`Remove one ${tier.name}`}
+                                className="w-10 h-10 flex items-center justify-center text-[var(--ink)] disabled:opacity-30 hover:bg-[rgba(10,15,31,0.04)] transition-colors duration-200 cursor-pointer disabled:cursor-not-allowed"
+                              >
+                                <Minus className="w-3.5 h-3.5" />
+                              </button>
+                              <span
+                                className="w-10 text-center text-[14px] font-semibold text-[var(--ink)] tabular-nums"
+                                aria-label={`${qty} ${tier.name} selected`}
+                              >
+                                {qty}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => onUpdateCart(city.slug, tier.id, 1)}
+                                aria-label={`Add one ${tier.name}`}
+                                className="w-10 h-10 flex items-center justify-center text-[var(--ink)] hover:bg-[rgba(10,15,31,0.04)] transition-colors duration-200 cursor-pointer"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {/* Promo code row */}
+                  <div className="rounded-[8px] border border-[var(--hairline)] p-5 bg-[var(--canvas)]">
+                    <form onSubmit={handleApplyPromo} className="flex flex-col sm:flex-row sm:items-end gap-3">
+                      <div className="flex-1 min-w-0">
+                        <label htmlFor="promo-code-input" className="block label-kicker text-[var(--ink-soft)] mb-2">
+                          Promo or partner code (try TOKEN10)
+                        </label>
+                        <input
+                          id="promo-code-input"
+                          type="text"
+                          value={promoInput}
+                          onChange={(e) => setPromoInput(e.target.value)}
+                          placeholder="Enter code"
+                          className="w-full px-3.5 py-2.5 rounded-[6px] border border-[var(--hairline)] focus:border-[var(--focus)] text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-soft)]/70 uppercase"
+                        />
+                      </div>
+                      <Button variant="secondary" size="md" type="submit" className="shrink-0">
+                        Apply code
+                      </Button>
+                    </form>
+                    {promoFeedback && (
+                      <p
+                        role="status"
+                        className={`mt-2.5 text-[13px] ${
+                          promoFeedback.type === 'ok' ? 'text-[var(--accent-deep)] font-medium' : 'text-[#b91c1c]'
+                        }`}
+                      >
+                        {promoFeedback.text}
+                      </p>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <form id="booking-details-form" onSubmit={handleSubmitRegistration} noValidate className="space-y-6">
+                  <button
+                    type="button"
+                    onClick={() => setStep('select')}
+                    className="inline-flex items-center gap-2 text-[13px] font-medium text-[var(--ink-soft)] hover:text-[var(--ink)] transition-colors duration-200 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                    <span>Back to pass selection</span>
+                  </button>
+
+                  {/* Attendee details */}
+                  <div className="rounded-[8px] border border-[var(--hairline)] p-6 space-y-5 bg-[var(--canvas)]">
+                    <div>
+                      <h2 className="text-[20px] font-semibold text-[var(--ink)]">Primary attendee details</h2>
+                      <p className="text-[13px] text-[var(--ink-soft)] mt-1">
+                        Credentials and invoice confirmation will be linked to this email address.
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label htmlFor="bk-fullname" className="block label-kicker text-[var(--ink)] mb-2">
+                          Full name *
+                        </label>
+                        <input
+                          id="bk-fullname"
+                          type="text"
+                          value={fullName}
+                          onChange={(e) => {
+                            setFullName(e.target.value);
+                            if (errors.fullName) setErrors((p) => ({ ...p, fullName: '' }));
+                          }}
+                          placeholder="Alex Rivera"
+                          className="w-full px-3.5 py-2.5 rounded-[6px] border border-[var(--hairline)] focus:border-[var(--focus)] text-[14px] text-[var(--ink)]"
+                        />
+                        {errors.fullName && (
+                          <p role="alert" className="mt-1.5 text-[12px] text-[#b91c1c]">{errors.fullName}</p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label htmlFor="bk-email" className="block label-kicker text-[var(--ink)] mb-2">
+                          Work email *
+                        </label>
+                        <input
+                          id="bk-email"
+                          type="email"
+                          value={email}
+                          onChange={(e) => {
+                            setEmail(e.target.value);
+                            if (errors.email) setErrors((p) => ({ ...p, email: '' }));
+                          }}
+                          placeholder="alex@company.com"
+                          className="w-full px-3.5 py-2.5 rounded-[6px] border border-[var(--hairline)] focus:border-[var(--focus)] text-[14px] text-[var(--ink)]"
+                        />
+                        {errors.email && (
+                          <p role="alert" className="mt-1.5 text-[12px] text-[#b91c1c]">{errors.email}</p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label htmlFor="bk-company" className="block label-kicker text-[var(--ink)] mb-2">
+                          Company / Organization *
+                        </label>
+                        <input
+                          id="bk-company"
+                          type="text"
+                          value={company}
+                          onChange={(e) => {
+                            setCompany(e.target.value);
+                            if (errors.company) setErrors((p) => ({ ...p, company: '' }));
+                          }}
+                          placeholder="Northstar Ventures"
+                          className="w-full px-3.5 py-2.5 rounded-[6px] border border-[var(--hairline)] focus:border-[var(--focus)] text-[14px] text-[var(--ink)]"
+                        />
+                        {errors.company && (
+                          <p role="alert" className="mt-1.5 text-[12px] text-[#b91c1c]">{errors.company}</p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label htmlFor="bk-role" className="block label-kicker text-[var(--ink)] mb-2">
+                          Job title
+                        </label>
+                        <input
+                          id="bk-role"
+                          type="text"
+                          value={jobTitle}
+                          onChange={(e) => setJobTitle(e.target.value)}
+                          placeholder="Managing Partner"
+                          className="w-full px-3.5 py-2.5 rounded-[6px] border border-[var(--hairline)] focus:border-[var(--focus)] text-[14px] text-[var(--ink)]"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <label htmlFor="bk-country" className="block label-kicker text-[var(--ink)] mb-2">
+                          Country / Region
+                        </label>
+                        <select
+                          id="bk-country"
+                          value={country}
+                          onChange={(e) => setCountry(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-[6px] border border-[var(--hairline)] focus:border-[var(--focus)] text-[14px] text-[var(--ink)] bg-[var(--canvas)]"
+                        >
+                          {COUNTRIES.map((c) => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <label className="flex items-start gap-3 pt-1 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={assignLater}
+                        onChange={(e) => setAssignLater(e.target.checked)}
+                        className="mt-1 accent-[var(--accent)]"
+                      />
+                      <span className="text-[13px] text-[var(--ink-soft)] leading-[1.5]">
+                        Assign additional team member names later (free name reassignment up to 14 days before {city.dates}).
+                      </span>
+                    </label>
+                  </div>
+
+                  {/* Payment method */}
+                  <div className="rounded-[8px] border border-[var(--hairline)] p-6 space-y-4 bg-[var(--canvas)]">
+                    <div>
+                      <h2 className="text-[20px] font-semibold text-[var(--ink)]">Payment method</h2>
+                      <p className="text-[13px] text-[var(--ink-soft)] mt-1">
+                        Preview mode — no payment information is charged or sent to external servers.
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {paymentOptions.map((opt) => {
+                        const active = paymentMethod === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setPaymentMethod(opt.id)}
+                            aria-pressed={active}
+                            className={`text-left p-4 rounded-[6px] border transition-colors duration-200 cursor-pointer flex flex-col gap-2 ${
+                              active
+                                ? 'border-[var(--ink)] bg-[#f4f7fc]'
+                                : 'border-[var(--hairline)] bg-[var(--canvas)] hover:border-[#9eb1d1]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 text-[var(--ink)]">
+                              {opt.icon}
+                              <span
+                                className={`w-4 h-4 rounded-full border flex items-center justify-center ${
+                                  active ? 'border-[var(--accent)] bg-[var(--accent)]' : 'border-[var(--hairline)]'
+                                }`}
+                                aria-hidden="true"
+                              >
+                                {active && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                              </span>
+                            </div>
+                            <p className="text-[14px] font-semibold text-[var(--ink)]">{opt.title}</p>
+                            <p className="text-[12px] text-[var(--ink-soft)] leading-[1.4]">{opt.subtitle}</p>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <label className="flex items-start gap-3 pt-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={agreedTerms}
+                        onChange={(e) => {
+                          setAgreedTerms(e.target.checked);
+                          if (errors.terms) setErrors((p) => ({ ...p, terms: '' }));
+                        }}
+                        className="mt-1 accent-[var(--accent)]"
+                      />
+                      <span className="text-[13px] text-[var(--ink-soft)] leading-[1.5]">
+                        I agree to the TOKEN2049{' '}
+                        <Link to="/terms" className="underline text-[var(--ink)] hover:text-[var(--accent)]">
+                          Terms and Conditions
+                        </Link>{' '}
+                        and{' '}
+                        <Link to="/privacy" className="underline text-[var(--ink)] hover:text-[var(--accent)]">
+                          Privacy Policy
+                        </Link>
+                        .
+                      </span>
+                    </label>
+                    {errors.terms && (
+                      <p role="alert" className="text-[12px] text-[#b91c1c]">{errors.terms}</p>
+                    )}
+                  </div>
+                </form>
+              )}
+            </div>
+
+            {/* Right column: Sticky live Order Summary */}
+            <aside className="lg:col-span-4 lg:sticky lg:top-[112px]">
+              <div className="rounded-[8px] border border-[var(--hairline)] bg-[var(--canvas)] p-6 space-y-5">
+                <div className="pb-4 border-b border-[var(--hairline)]">
+                  <p className="label-kicker text-[var(--ink-soft)]">Order summary</p>
+                  <p className="text-[17px] font-semibold text-[var(--ink)] mt-1">
+                    TOKEN2049 {city.name}
+                  </p>
+                  <p className="text-[13px] text-[var(--ink-soft)] mt-0.5">
+                    {city.dates} · {city.venue}
+                  </p>
+                </div>
+
+                {totals.items.length === 0 ? (
+                  <p className="text-[14px] text-[var(--ink-soft)] py-2">
+                    Select one or more passes to see your order total.
+                  </p>
+                ) : (
+                  <div className="space-y-3 text-[14px]">
+                    {totals.items.map((item) => (
+                      <div key={item.id} className="flex items-start justify-between gap-3">
+                        <span className="text-[var(--ink)]">
+                          {item.qty} × {item.name}
+                        </span>
+                        <span className="font-medium text-[var(--ink)] tabular-nums shrink-0">
+                          ${(item.qty * item.price).toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {totals.passCount > 0 && totals.passCount < 5 && (
+                  <p className="text-[12px] text-[var(--ink-soft)] pt-1">
+                    Add {5 - totals.passCount} more {5 - totals.passCount === 1 ? 'pass' : 'passes'} to unlock the automatic 10% group discount.
+                  </p>
+                )}
+
+                {(totals.groupDiscount > 0 || totals.promoDiscount > 0) && (
+                  <div className="pt-3 border-t border-[var(--hairline)] space-y-2 text-[13px]">
+                    {totals.groupDiscount > 0 && (
+                      <div className="flex items-center justify-between text-[var(--accent-deep)]">
+                        <span>Group discount (10%)</span>
+                        <span className="tabular-nums">−${totals.groupDiscount.toLocaleString()}</span>
+                      </div>
+                    )}
+                    {totals.promoDiscount > 0 && (
+                      <div className="flex items-center justify-between text-[var(--accent-deep)]">
+                        <span>Promo ({appliedPromo})</span>
+                        <span className="tabular-nums">−${totals.promoDiscount.toLocaleString()}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="pt-4 border-t border-[var(--hairline)] flex items-baseline justify-between">
+                  <span className="text-[14px] font-semibold text-[var(--ink)]">
+                    Total ({totals.passCount} {totals.passCount === 1 ? 'pass' : 'passes'})
+                  </span>
+                  <span className="text-[28px] font-semibold text-[var(--ink)] tabular-nums leading-none">
+                    ${totals.total.toLocaleString()}
+                  </span>
+                </div>
+
+                {step === 'select' ? (
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    disabled={totals.passCount === 0}
+                    onClick={handleContinueToDetails}
+                    className="w-full disabled:opacity-40 disabled:cursor-not-allowed disabled:animate-none"
+                  >
+                    <span>Continue to registration</span>
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </Button>
+                ) : (
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    type="submit"
+                    form="booking-details-form"
+                    className="w-full"
+                  >
+                    <span>Complete registration</span>
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </Button>
+                )}
+
+                <div className="pt-2 flex items-start gap-2.5 text-[12px] text-[var(--ink-soft)]">
+                  <ShieldCheck className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>
+                    Official registration preview. Free attendee name transfers available up to 14 days before event doors open.
+                  </span>
+                </div>
+              </div>
+            </aside>
+          </div>
+        )}
+      </Section>
+
+      {/* Booking FAQ */}
+      <Section bordered>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
+          <div className="lg:col-span-4">
+            <p className="label-kicker text-[var(--ink-soft)] mb-3">Ticketing FAQ</p>
+            <h2 className="text-[28px] font-semibold leading-[1.2] tracking-[-0.02em] text-[var(--ink)]">
+              Registration questions
+            </h2>
+          </div>
+          <div className="lg:col-span-8">
+            <Accordion items={faqAccordionItems} />
+          </div>
+        </div>
+      </Section>
+    </div>
+  );
+}
