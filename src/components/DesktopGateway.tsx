@@ -69,8 +69,10 @@ export function DesktopGateway() {
               className="relative z-10 flex-1 flex flex-col justify-end items-start px-[24px] pt-[128px]"
               style={{ paddingBottom: 'max(28px, env(safe-area-inset-bottom))' }}
             >
-              <h2 className="text-[40px] font-medium text-white leading-[1.1] tracking-[-0.025em] max-w-[15ch]">
-                {city.headlineLines[0]} {city.headlineLines[1]}
+              <h2 className="text-[40px] font-medium text-white leading-[1.1] tracking-[-0.025em]">
+                {city.headlineLines[0]}{' '}
+                <br />
+                {city.headlineLines[1]}
               </h2>
 
               <span className="picker-cta-btn mt-5 mb-[36px]">

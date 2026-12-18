@@ -131,7 +131,7 @@ export function Footer() {
                 <p className="inline-flex items-center gap-2 text-[15px] text-white">
                   <Check className="w-4 h-4 text-[var(--accent-light)] shrink-0" aria-hidden="true" />
                   <span>
-                    Subscribed <span className="text-white/70">{subscribedEmail}</span> for TOKEN2049 updates.
+                    Thank you! Email submitted for <span className="text-white/70">{subscribedEmail}</span>.
                   </span>
                 </p>
                 <button
