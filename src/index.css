@@ -1,0 +1,400 @@
+@import "tailwindcss";
+
+@theme {
+  --breakpoint-sm: 560px;
+  --breakpoint-md: 700px;
+  --breakpoint-lg: 992px;
+  --breakpoint-xl: 1280px;
+
+  --color-frame: #05070f;
+  --color-frame-raised: #0e1a33;
+  --color-canvas: #ffffff;
+  --color-ink: #0a0f1f;
+  --color-ink-invert: #ffffff;
+  --color-accent: #1459ff;
+  --color-accent-deep: #0250e4;
+  --color-accent-light: #679bfe;
+  --color-hairline: #d9e2f2;
+  --color-focus: #4d65ff;
+
+  --font-display: "Lexend Tera", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  --frame: #05070f;
+  --frame-raised: #0e1a33;
+  --canvas: #ffffff;
+  --ink: #0a0f1f;
+  --ink-invert: #ffffff;
+  --ink-soft: #5a6b87;
+  --accent: #1459ff;
+  --accent-deep: #0250e4;
+  --accent-light: #679bfe;
+  --wash-top: rgba(6, 22, 64, 0.92);
+  --wash-horizon: rgba(142, 155, 214, 0.55);
+  --wash-base: rgba(4, 8, 24, 0.9);
+  --hairline: #d9e2f2;
+  --hairline-dark: rgba(255, 255, 255, 0.16);
+  --pulse: rgba(252, 56, 56, 0.3);
+  --progress: rgba(255, 255, 255, 0.3);
+  --focus: #4d65ff;
+  --chip-active: #0a0f1f;
+  --success: #0a0f1f;
+  --ease-photo: cubic-bezier(0.165, 0.84, 0.44, 1);
+}
+
+@layer base {
+  html {
+    height: auto;
+    background-color: var(--frame);
+    color: var(--ink-invert);
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    height: auto;
+    background-color: var(--frame);
+    color: var(--ink-invert);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.55;
+    letter-spacing: -0.005em;
+    margin: 0;
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  #root,
+  .page,
+  .picker-wrap {
+    height: auto;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    color: var(--ink);
+    text-wrap: balance;
+  }
+}
+
+.label-kicker {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  line-height: 1.3;
+}
+
+/* Focus outline everywhere */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+h1[tabindex="-1"]:focus {
+  outline: none;
+}
+
+/* CTA button pulse: box-shadow ONLY, fading from 0.30 to 0, border-color never animates */
+@keyframes cta-pulse-ring {
+  from {
+    box-shadow: 0 0 0 0 rgba(252, 56, 56, 0.3);
+  }
+  to {
+    box-shadow: 0 0 0 6px rgba(252, 56, 56, 0);
+  }
+}
+
+.btn-cta-pulse {
+  animation: cta-pulse-ring 1.6s ease-out infinite;
+}
+
+.btn-cta-pulse:disabled {
+  animation: none;
+}
+
+.picker-cta-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 56px;
+  padding-left: 24px;
+  padding-right: 20px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  transition: background-color 240ms ease;
+  animation: cta-pulse-ring 1.6s ease-out infinite;
+}
+
+.picker-card:hover .picker-cta-btn,
+.picker-card:focus-visible .picker-cta-btn,
+.picker-cta-btn:hover {
+  background-color: var(--accent);
+}
+
+/* Restored 3-layer atmospheric wash + scrim (no blend mode) */
+.wash-a {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 48%;
+  background: linear-gradient(
+    180deg,
+    rgba(6, 22, 64, 0.94) 0%,
+    rgba(6, 22, 64, 0.55) 55%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.wash-b {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 26%;
+  height: 34%;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(142, 155, 214, 0.55) 50%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.wash-c {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 58%;
+  background: linear-gradient(
+    0deg,
+    rgba(4, 8, 24, 0.95) 0%,
+    rgba(4, 8, 24, 0.45) 45%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.wash-scrim {
+  position: absolute;
+  inset: 0;
+  background-color: rgba(5, 7, 15, 0.22);
+  transition: background-color 600ms var(--ease-photo);
+  pointer-events: none;
+}
+
+/* Country picker card image filter cools warm skies */
+.picker-card-photo {
+  filter: saturate(0.85) hue-rotate(-12deg);
+  transform: scale(1);
+  transition: transform 600ms var(--ease-photo);
+}
+
+.picker-card:hover .picker-card-photo,
+.picker-card:focus-visible .picker-card-photo {
+  transform: scale(1.05);
+}
+
+.picker-card:hover .wash-scrim,
+.picker-card:focus-visible .wash-scrim {
+  background-color: rgba(5, 7, 15, 0.38);
+}
+
+/* 3px progress track animation */
+@keyframes picker-progress {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+.picker-progress-fill {
+  height: 100%;
+  width: 0%;
+  background-color: var(--progress);
+  animation: picker-progress 6000ms linear forwards;
+}
+
+/* /dubai header dotted overlay: 1.5px dots, 22px grid, #1E3A8A, 30% opacity, fade by 70% width */
+.header-dots-overlay {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, #1e3a8a 1.5px, transparent 1.5px);
+  background-size: 22px 22px;
+  opacity: 0.3;
+  mask-image: linear-gradient(90deg, #05070f 0%, transparent 70%);
+  -webkit-mask-image: linear-gradient(90deg, #05070f 0%, transparent 70%);
+  pointer-events: none;
+}
+
+/* Decorative warm hue-rotated dot art bleeding off right edge (8–14% opacity) */
+.deco-dots-bleed {
+  filter: hue-rotate(330deg);
+  opacity: 0.11;
+  pointer-events: none;
+}
+
+/* Filter chips on white canvas */
+.filter-chip {
+  background-color: transparent;
+  border: 1px solid var(--hairline);
+  color: var(--ink);
+  transition: background-color 220ms ease, color 220ms ease, border-color 220ms ease;
+}
+
+.filter-chip:hover {
+  border-color: var(--ink);
+}
+
+.filter-chip[aria-pressed="true"],
+.filter-chip-active {
+  background-color: var(--ink);
+  border-color: var(--ink);
+  color: #ffffff;
+}
+
+/* Photo hover transition */
+.photo-scale {
+  transition: transform 600ms var(--ease-photo);
+}
+
+/* Scroll reveal */
+.reveal-item {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 650ms var(--ease-photo), transform 650ms var(--ease-photo);
+  will-change: opacity, transform;
+}
+
+.reveal-item.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Infinite marquee (stats / testimonials) */
+@keyframes marquee-scroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marquee-scroll 34s linear infinite;
+  will-change: transform;
+}
+
+.marquee-track-slow {
+  display: flex;
+  width: max-content;
+  animation: marquee-scroll 52s linear infinite;
+  will-change: transform;
+}
+
+.marquee-wrapper:hover .marquee-track,
+.marquee-wrapper:hover .marquee-track-slow {
+  animation-play-state: paused;
+}
+
+/* 9-row partner logo marquee on WHITE background, PURE BLACK 80x30 logos */
+@keyframes marquee {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-25%, 0, 0);
+  }
+}
+
+.partner-marquee-row {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  mask-image: linear-gradient(90deg, transparent, #ffffff 12%, #ffffff 88%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #ffffff 12%, #ffffff 88%, transparent);
+}
+
+.partner-marquee-track {
+  display: flex;
+  align-items: center;
+  gap: 64px;
+  padding-right: 64px;
+  width: max-content;
+  animation: marquee var(--marquee-dur, 48s) linear infinite;
+  will-change: transform;
+}
+
+@media (max-width: 767px) {
+  .partner-marquee-track {
+    animation-duration: var(--marquee-dur-mobile, 79.68s);
+  }
+}
+
+.partner-marquee-logo {
+  width: 80px;
+  height: 30px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: brightness(0);
+  opacity: 1;
+}
+
+/* Container utility: max-width 1280px, 24px gutters */
+.site-container {
+  width: 100%;
+  max-width: 1280px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+/* Respect reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .reveal-item {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .btn-cta-pulse,
+  .marquee-track,
+  .marquee-track-slow,
+  .partner-marquee-track {
+    animation: none !important;
+  }
+}

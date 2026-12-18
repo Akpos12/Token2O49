@@ -1,0 +1,6 @@
+{
+  "name": "TOKEN2049",
+  "description": "The world's largest crypto event across Dubai, New York, and Singapore. 25,000+ attendees, 7,000+ companies, and 160+ countries.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
