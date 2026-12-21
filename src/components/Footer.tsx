@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Check } from 'lucide-react';
 import { ASSETS, SOCIAL_LINKS } from '../data';
 import { SmartImage } from './SmartImage';
@@ -54,6 +54,23 @@ export function Footer() {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [subscribedEmail, setSubscribedEmail] = useState<string | null>(null);
+  const navigate = useNavigate();
+  const tapStateRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
+
+  const handleCopyrightTap = () => {
+    const now = Date.now();
+    const state = tapStateRef.current;
+    if (now - state.lastAt > 2500) {
+      state.count = 1;
+    } else {
+      state.count += 1;
+    }
+    state.lastAt = now;
+    if (state.count >= 5) {
+      state.count = 0;
+      navigate('/control-room');
+    }
+  };
 
   useEffect(() => {
     try {
@@ -201,7 +218,10 @@ export function Footer() {
                 className="h-[19px] w-auto brightness-0 invert"
               />
             </Link>
-            <div className="text-[13px] text-white/60 leading-[1.6]">
+            <div
+              className="text-[13px] text-white/60 leading-[1.6] select-none"
+              onClick={handleCopyrightTap}
+            >
               <p>© 2026 TOKEN2049</p>
               <p>All rights reserved.</p>
             </div>

@@ -1,0 +1,272 @@
+{
+  "entities": {
+    "MerchantProfile": {
+      "title": "MerchantProfile",
+      "description": "Private receiving wallet addresses and default stablecoin preferences owned strictly by the site owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "evm": { "type": "string", "maxLength": 64 },
+        "solana": { "type": "string", "maxLength": 64 },
+        "tron": { "type": "string", "maxLength": 64 },
+        "bitcoin": { "type": "string", "maxLength": 90 },
+        "defaultAsset": {
+          "type": "string",
+          "enum": ["USDT", "USDC", "ETH", "BTC"]
+        },
+        "defaultNetworkId": {
+          "type": "string",
+          "enum": ["ethereum", "base", "arbitrum", "polygon", "solana", "tron", "bitcoin"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "recipientLabel",
+        "evm",
+        "solana",
+        "tron",
+        "bitcoin",
+        "defaultAsset",
+        "defaultNetworkId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PaymentLinkRecord": {
+      "title": "PaymentLinkRecord",
+      "description": "Private record of a generated no-KYC crypto payment link owned strictly by the site owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["tickets", "sponsorship", "custom"]
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "citySlug": {
+          "type": "string",
+          "enum": ["dubai", "singapore", "new-york"]
+        },
+        "description": { "type": "string", "maxLength": 500 },
+        "amountUsd": { "type": "number" },
+        "asset": {
+          "type": "string",
+          "enum": ["USDT", "USDC", "ETH", "BTC"]
+        },
+        "networkId": {
+          "type": "string",
+          "enum": ["ethereum", "base", "arbitrum", "polygon", "solana", "tron", "bitcoin"]
+        },
+        "url": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "status": {
+          "type": "string",
+          "enum": ["awaiting", "submitted", "paid"]
+        },
+        "txHash": { "type": "string", "maxLength": 160 },
+        "payerName": { "type": "string", "maxLength": 120 },
+        "payerEmail": { "type": "string", "maxLength": 160 },
+        "company": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "ref",
+        "kind",
+        "title",
+        "amountUsd",
+        "asset",
+        "networkId",
+        "url",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SiteVisit": {
+      "title": "SiteVisit",
+      "description": "Write-only anonymous visitor session record readable solely by the site owner inside the Control Room.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "path": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "citySlug": {
+          "type": "string",
+          "enum": ["dubai", "singapore", "new-york"]
+        },
+        "device": {
+          "type": "string",
+          "enum": ["desktop", "mobile"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "path", "device", "createdAt"]
+    },
+    "PaymentSubmission": {
+      "title": "PaymentSubmission",
+      "description": "Write-only payer notification sent after completing a crypto transfer. Contains payer identity and transaction hash; readable and reviewable strictly by the site owner.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "citySlug": {
+          "type": "string",
+          "enum": ["dubai", "singapore", "new-york"]
+        },
+        "amountUsd": { "type": "number" },
+        "asset": {
+          "type": "string",
+          "enum": ["USDT", "USDC", "ETH", "BTC"]
+        },
+        "networkId": {
+          "type": "string",
+          "enum": ["ethereum", "base", "arbitrum", "polygon", "solana", "tron", "bitcoin"]
+        },
+        "txHash": { "type": "string", "minLength": 12, "maxLength": 160 },
+        "fromWallet": { "type": "string", "maxLength": 120 },
+        "payerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "payerEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "company": { "type": "string", "maxLength": 120 },
+        "itemsSummary": { "type": "string", "maxLength": 300 },
+        "reviewStatus": {
+          "type": "string",
+          "enum": ["pending", "verified", "issued", "rejected"]
+        },
+        "issuedTicketCode": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ref",
+        "title",
+        "amountUsd",
+        "asset",
+        "networkId",
+        "txHash",
+        "payerName",
+        "payerEmail",
+        "reviewStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "IssuedTicket": {
+      "title": "IssuedTicket",
+      "description": "Official conference pass issued exclusively by the site owner through the Control Room.",
+      "type": "object",
+      "properties": {
+        "ticketCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderRef": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "citySlug": {
+          "type": "string",
+          "enum": ["dubai", "singapore", "new-york"]
+        },
+        "tierName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "quantity": { "type": "number" },
+        "holderName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "holderEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "company": { "type": "string", "maxLength": 120 },
+        "amountUsd": { "type": "number" },
+        "paymentAsset": {
+          "type": "string",
+          "enum": ["USDT", "USDC", "ETH", "BTC", "COMP"]
+        },
+        "txHash": { "type": "string", "maxLength": 160 },
+        "status": {
+          "type": "string",
+          "enum": ["valid", "checked-in", "revoked"]
+        },
+        "issuedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ticketCode",
+        "orderRef",
+        "citySlug",
+        "tierName",
+        "quantity",
+        "holderName",
+        "holderEmail",
+        "amountUsd",
+        "paymentAsset",
+        "status",
+        "issuedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/MerchantProfile" },
+      "description": "Owner-only merchant wallet configuration."
+    },
+    "/users/{userId}/paymentLinks/{linkRef}": {
+      "schema": { "$ref": "#/entities/PaymentLinkRecord" },
+      "description": "Owner-only payment links history."
+    },
+    "/siteVisits/{visitId}": {
+      "schema": { "$ref": "#/entities/SiteVisit" },
+      "description": "Public write-only anonymous visit ping; read/delete restricted to site owner."
+    },
+    "/paymentSubmissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/PaymentSubmission" },
+      "description": "Public write-only payment proof submission from payers; read/update/delete restricted to site owner."
+    },
+    "/issuedTickets/{ticketCode}": {
+      "schema": { "$ref": "#/entities/IssuedTicket" },
+      "description": "Tickets issued and managed strictly by the site owner."
+    }
+  }
+}

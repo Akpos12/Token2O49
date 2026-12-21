@@ -14,6 +14,13 @@ interface PartnersProps {
 
 const BUDGET_OPTIONS = ['Under $25k', '$25k–$75k', '$75k–$200k', '$200k+'];
 
+const BUDGET_DEPOSIT_MAP: Record<string, string> = {
+  'Under $25k': '10000',
+  '$25k–$75k': '25000',
+  '$75k–$200k': '75000',
+  '$200k+': '200000',
+};
+
 export function Partners({ city }: PartnersProps) {
   const [company, setCompany] = useState('');
   const [email, setEmail] = useState('');
@@ -120,18 +127,27 @@ export function Partners({ city }: PartnersProps) {
                       will follow up at <span className="text-[var(--ink)] font-medium">{email}</span>{' '}
                       within one business day.
                     </p>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        setSubmitted(false);
-                        setCompany('');
-                        setEmail('');
-                        setBudget('');
-                      }}
-                    >
-                      Submit another enquiry
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        to={`/payments?kind=sponsorship&city=${city.slug}&title=${encodeURIComponent(`TOKEN2049 ${city.name} Sponsorship (${budget})`)}&amount=${BUDGET_DEPOSIT_MAP[budget] || '25000'}&company=${encodeURIComponent(company)}&email=${encodeURIComponent(email)}`}
+                      >
+                        Generate crypto payment link
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          setSubmitted(false);
+                          setCompany('');
+                          setEmail('');
+                          setBudget('');
+                        }}
+                      >
+                        Submit another enquiry
+                      </Button>
+                    </div>
                   </div>
                 ) : (
                   <form onSubmit={handleSubmit} noValidate className="space-y-5">
@@ -241,8 +257,17 @@ export function Partners({ city }: PartnersProps) {
               </h2>
               <p className="mt-4 text-[14px] leading-[1.6] text-[var(--ink-soft)]">
                 Custom builds, stage takeovers, and private meeting suites can be tailored to your
-                launch timeline.
+                launch timeline. Settle sponsor deposits directly via zero-KYC crypto payment links.
               </p>
+              <div className="mt-5">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  to={`/payments?kind=sponsorship&city=${city.slug}&title=${encodeURIComponent(`TOKEN2049 ${city.name} Sponsorship Deposit`)}&amount=25000`}
+                >
+                  Create sponsor payment link
+                </Button>
+              </div>
             </Reveal>
           </div>
           <div className="lg:col-span-8">

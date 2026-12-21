@@ -101,6 +101,14 @@ export function TicketModal({
                 is saved locally in your browser. No payment has been charged.
               </p>
               <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  to={`/${city.slug}/tickets`}
+                  onClick={onClose}
+                >
+                  Generate payment link
+                </Button>
                 <Button variant="secondary" size="sm" onClick={() => setCheckedOutCount(null)}>
                   Modify passes
                 </Button>

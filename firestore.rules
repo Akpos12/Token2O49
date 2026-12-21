@@ -1,0 +1,324 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Owner-Only Gate & Reusable Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Strictly locks sign-in & admin capabilities to the single verified owner account
+    function isOwnerAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'alexwtchmn@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShortId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTicketCode(id) {
+      return id is string && id.size() >= 1 && id.size() <= 40 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isOwnerAdmin() && request.auth.uid == userId;
+    }
+
+    function isValidAsset(val) {
+      return val is string && val in ['USDT', 'USDC', 'ETH', 'BTC'];
+    }
+
+    function isValidTicketPaymentAsset(val) {
+      return val is string && val in ['USDT', 'USDC', 'ETH', 'BTC', 'COMP'];
+    }
+
+    function isValidNetwork(val) {
+      return val is string && val in ['ethereum', 'base', 'arbitrum', 'polygon', 'solana', 'tron', 'bitcoin'];
+    }
+
+    function isValidKind(val) {
+      return val is string && val in ['tickets', 'sponsorship', 'custom'];
+    }
+
+    function isValidStatus(val) {
+      return val is string && val in ['awaiting', 'submitted', 'paid'];
+    }
+
+    function isValidReviewStatus(val) {
+      return val is string && val in ['pending', 'verified', 'issued', 'rejected'];
+    }
+
+    function isValidTicketStatus(val) {
+      return val is string && val in ['valid', 'checked-in', 'revoked'];
+    }
+
+    function isValidCity(val) {
+      return val is string && val in ['dubai', 'singapore', 'new-york'];
+    }
+
+    // 3. Validation Blueprints
+    function isValidMerchantProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'recipientLabel', 'evm', 'solana', 'tron', 'bitcoin',
+          'defaultAsset', 'defaultNetworkId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'recipientLabel', 'evm', 'solana', 'tron', 'bitcoin',
+          'defaultAsset', 'defaultNetworkId', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && isValidId(data.uid)
+        && data.uid == userId && data.uid == request.auth.uid
+        && data.recipientLabel is string && data.recipientLabel.size() >= 1 && data.recipientLabel.size() <= 80
+        && data.evm is string && data.evm.size() <= 64
+        && data.solana is string && data.solana.size() <= 64
+        && data.tron is string && data.tron.size() <= 64
+        && data.bitcoin is string && data.bitcoin.size() <= 90
+        && isValidAsset(data.defaultAsset)
+        && isValidNetwork(data.defaultNetworkId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentLink(data, userId, linkRef) {
+      return data.keys().hasAll([
+          'ownerId', 'ref', 'kind', 'title', 'amountUsd', 'asset',
+          'networkId', 'url', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'ref', 'kind', 'title', 'citySlug', 'description',
+          'amountUsd', 'asset', 'networkId', 'url', 'status', 'txHash',
+          'payerName', 'payerEmail', 'company', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.ref is string && isValidShortId(data.ref) && data.ref == linkRef
+        && isValidKind(data.kind)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && (!('citySlug' in data) || isValidCity(data.citySlug))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 500))
+        && data.amountUsd is number && data.amountUsd > 0 && data.amountUsd <= 10000000
+        && isValidAsset(data.asset)
+        && isValidNetwork(data.networkId)
+        && data.url is string && data.url.size() >= 1 && data.url.size() <= 4096
+        && isValidStatus(data.status)
+        && (!('txHash' in data) || (data.txHash is string && data.txHash.size() <= 160))
+        && (!('payerName' in data) || (data.payerName is string && data.payerName.size() <= 120))
+        && (!('payerEmail' in data) || (data.payerEmail is string && data.payerEmail.size() <= 160))
+        && (!('company' in data) || (data.company is string && data.company.size() <= 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSiteVisit(data, visitId) {
+      return data.keys().hasAll(['id', 'path', 'device', 'createdAt'])
+        && data.keys().hasOnly(['id', 'path', 'citySlug', 'device', 'createdAt'])
+        && data.id is string && isValidShortId(data.id) && data.id == visitId
+        && data.path is string && data.path.size() >= 1 && data.path.size() <= 120
+        && (!('citySlug' in data) || isValidCity(data.citySlug))
+        && data.device is string && data.device in ['desktop', 'mobile']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPaymentSubmission(data, submissionId) {
+      return data.keys().hasAll([
+          'id', 'ref', 'title', 'amountUsd', 'asset', 'networkId',
+          'txHash', 'payerName', 'payerEmail', 'reviewStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ref', 'title', 'citySlug', 'amountUsd', 'asset', 'networkId',
+          'txHash', 'fromWallet', 'payerName', 'payerEmail', 'company',
+          'itemsSummary', 'reviewStatus', 'issuedTicketCode', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && isValidShortId(data.id) && data.id == submissionId
+        && data.ref is string && isValidShortId(data.ref)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && (!('citySlug' in data) || isValidCity(data.citySlug))
+        && data.amountUsd is number && data.amountUsd > 0 && data.amountUsd <= 10000000
+        && isValidAsset(data.asset)
+        && isValidNetwork(data.networkId)
+        && data.txHash is string && data.txHash.size() >= 12 && data.txHash.size() <= 160
+        && (!('fromWallet' in data) || (data.fromWallet is string && data.fromWallet.size() <= 120))
+        && data.payerName is string && data.payerName.size() >= 2 && data.payerName.size() <= 120
+        && data.payerEmail is string && data.payerEmail.size() >= 3 && data.payerEmail.size() <= 160
+        && (!('company' in data) || (data.company is string && data.company.size() <= 120))
+        && (!('itemsSummary' in data) || (data.itemsSummary is string && data.itemsSummary.size() <= 300))
+        && isValidReviewStatus(data.reviewStatus)
+        && (!('issuedTicketCode' in data) || (data.issuedTicketCode is string && data.issuedTicketCode.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIssuedTicket(data, ticketCode) {
+      return data.keys().hasAll([
+          'ticketCode', 'orderRef', 'citySlug', 'tierName', 'quantity',
+          'holderName', 'holderEmail', 'amountUsd', 'paymentAsset',
+          'status', 'issuedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ticketCode', 'orderRef', 'citySlug', 'tierName', 'quantity',
+          'holderName', 'holderEmail', 'company', 'amountUsd', 'paymentAsset',
+          'txHash', 'status', 'issuedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.ticketCode is string && isValidTicketCode(data.ticketCode) && data.ticketCode == ticketCode
+        && data.orderRef is string && data.orderRef.size() >= 1 && data.orderRef.size() <= 64
+        && isValidCity(data.citySlug)
+        && data.tierName is string && data.tierName.size() >= 1 && data.tierName.size() <= 120
+        && data.quantity is number && data.quantity >= 1 && data.quantity <= 100
+        && data.holderName is string && data.holderName.size() >= 2 && data.holderName.size() <= 120
+        && data.holderEmail is string && data.holderEmail.size() >= 3 && data.holderEmail.size() <= 160
+        && (!('company' in data) || (data.company is string && data.company.size() <= 120))
+        && data.amountUsd is number && data.amountUsd >= 0 && data.amountUsd <= 10000000
+        && isValidTicketPaymentAsset(data.paymentAsset)
+        && (!('txHash' in data) || (data.txHash is string && data.txHash.size() <= 160))
+        && isValidTicketStatus(data.status)
+        && data.issuedBy is string && isValidId(data.issuedBy) && data.issuedBy == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Owner-Only Merchant Profile & Payment Links
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidMerchantProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidMerchantProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'recipientLabel', 'evm', 'solana', 'tron', 'bitcoin',
+          'defaultAsset', 'defaultNetworkId', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+
+      match /paymentLinks/{linkRef} {
+        allow get: if isValidId(userId)
+          && isValidShortId(linkRef)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow list: if isValidId(userId)
+          && isOwner(userId)
+          && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidShortId(linkRef)
+          && isOwner(userId)
+          && isValidPaymentLink(incoming(), userId, linkRef)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().status == 'awaiting'
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isValidId(userId)
+          && isValidShortId(linkRef)
+          && isOwner(userId)
+          && isValidPaymentLink(incoming(), userId, linkRef)
+          && existing().status != 'paid'
+          && incoming().ownerId == existing().ownerId
+          && incoming().ref == existing().ref
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && (
+            (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'txHash', 'asset', 'networkId', 'updatedAt']))
+            || (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          );
+
+        allow delete: if isValidId(userId)
+          && isValidShortId(linkRef)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+      }
+    }
+
+    // 5. Public Write-Only Site Visits (Owner-Only Read/Delete)
+    match /siteVisits/{visitId} {
+      allow create: if isValidShortId(visitId)
+        && isValidSiteVisit(incoming(), visitId)
+        && incoming().createdAt == request.time;
+
+      allow get: if isValidShortId(visitId) && isOwnerAdmin();
+      allow list: if isOwnerAdmin() && resource.data.device in ['desktop', 'mobile'];
+      allow update: if false;
+      allow delete: if isValidShortId(visitId) && isOwnerAdmin();
+    }
+
+    // 6. Public Write-Only Payer Proof Submissions (Owner-Only Read/Review)
+    match /paymentSubmissions/{submissionId} {
+      allow create: if isValidShortId(submissionId)
+        && isValidPaymentSubmission(incoming(), submissionId)
+        && incoming().reviewStatus == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow get: if isValidShortId(submissionId) && isOwnerAdmin();
+      allow list: if isOwnerAdmin() && resource.data.reviewStatus in ['pending', 'verified', 'issued', 'rejected'];
+
+      allow update: if isValidShortId(submissionId)
+        && isOwnerAdmin()
+        && isValidPaymentSubmission(incoming(), submissionId)
+        && incoming().id == existing().id
+        && incoming().ref == existing().ref
+        && incoming().amountUsd == existing().amountUsd
+        && incoming().txHash == existing().txHash
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['reviewStatus', 'issuedTicketCode', 'updatedAt']);
+
+      allow delete: if isValidShortId(submissionId) && isOwnerAdmin();
+    }
+
+    // 7. Issued Tickets (Owner-Only Management)
+    match /issuedTickets/{ticketCode} {
+      allow get: if isValidTicketCode(ticketCode) && isOwnerAdmin();
+      allow list: if isOwnerAdmin() && resource.data.issuedBy == request.auth.uid;
+
+      allow create: if isValidTicketCode(ticketCode)
+        && isOwnerAdmin()
+        && isValidIssuedTicket(incoming(), ticketCode)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidTicketCode(ticketCode)
+        && isOwnerAdmin()
+        && isValidIssuedTicket(incoming(), ticketCode)
+        && incoming().ticketCode == existing().ticketCode
+        && incoming().orderRef == existing().orderRef
+        && incoming().issuedBy == existing().issuedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isValidTicketCode(ticketCode) && isOwnerAdmin();
+    }
+  }
+}

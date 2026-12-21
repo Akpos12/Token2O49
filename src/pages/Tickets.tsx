@@ -1,9 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { QRCodeSVG } from 'qrcode.react';
 import {
   ArrowLeft,
   ArrowRight,
   Check,
+  Copy,
+  ExternalLink,
+  Link2,
   Minus,
   Plus,
   Printer,
@@ -20,8 +24,29 @@ import {
 import { Section } from '../components/Section';
 import { Accordion } from '../components/Accordion';
 import { Button } from '../components/Button';
-
-type CryptoAsset = 'USDC' | 'USDT' | 'ETH' | 'BTC';
+import {
+  ASSET_OPTIONS,
+  buildPaymentLinkUrl,
+  copyTextToClipboard,
+  CryptoAsset,
+  getWalletMapFromMerchant,
+  isValidWalletAddress,
+  loadMerchantWallets,
+  MerchantWallets,
+  NETWORK_META,
+  NetworkId,
+  PaymentLinkPayload,
+  saveMerchantWallets,
+  shortenAddress,
+  upsertSavedPaymentLink,
+  WALLET_FAMILY_META,
+} from '../utils/cryptoPayments';
+import { useAuth } from '../contexts/AuthContext';
+import {
+  createCloudPaymentLink,
+  loadCloudMerchantProfile,
+  saveCloudMerchantProfile,
+} from '../services/firestorePayments';
 
 interface SavedBooking {
   reference: string;
@@ -36,6 +61,9 @@ interface SavedBooking {
   promoCode: string | null;
   total: number;
   paymentMethod: string;
+  paymentNetwork: NetworkId;
+  paymentLinkUrl: string;
+  receivingAddress: string;
   attendee: {
     fullName: string;
     email: string;
@@ -75,6 +103,7 @@ const COUNTRIES = [
 ];
 
 export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: TicketsProps) {
+  const { user, isOwner, authReady } = useAuth();
   const tiers = CITY_TICKET_TIERS[city.slug];
   const cityCart = cartByCity[city.slug] || {};
 
@@ -91,20 +120,69 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
     city.slug === 'dubai' ? 'United Arab Emirates' : city.slug === 'singapore' ? 'Singapore' : 'United States'
   );
   const [assignLater, setAssignLater] = useState(false);
-  const [cryptoAsset, setCryptoAsset] = useState<CryptoAsset>('USDC');
+  const [cryptoAsset, setCryptoAsset] = useState<CryptoAsset>('USDT');
+  const [networkId, setNetworkId] = useState<NetworkId>('tron');
+  const [merchantWallets, setMerchantWallets] = useState<MerchantWallets>(() => loadMerchantWallets());
   const [agreedTerms, setAgreedTerms] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirmedBooking, setConfirmedBooking] = useState<SavedBooking | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  // Sync saved wallets & default stablecoin preference when signed in
+  useEffect(() => {
+    if (!authReady || !user || !isOwner) return;
+    let active = true;
+    loadCloudMerchantProfile(user.uid)
+      .then((profile) => {
+        if (!active || !profile) return;
+        setMerchantWallets({
+          recipientLabel: profile.recipientLabel,
+          evm: profile.evm,
+          solana: profile.solana,
+          tron: profile.tron,
+          bitcoin: profile.bitcoin,
+        });
+        setCryptoAsset(profile.defaultAsset);
+        setNetworkId(profile.defaultNetworkId);
+        saveMerchantWallets(profile);
+      })
+      .catch(() => {
+        // Fallback to localStorage wallets
+      });
+    return () => {
+      active = false;
+    };
+  }, [authReady, user]);
 
   // Reset confirmation view cleanly when switching cities
   useEffect(() => {
     setStep('select');
     setConfirmedBooking(null);
     setErrors({});
+    setMerchantWallets(loadMerchantWallets());
     setCountry(
       city.slug === 'dubai' ? 'United Arab Emirates' : city.slug === 'singapore' ? 'Singapore' : 'United States'
     );
   }, [city.slug]);
+
+  const handleSelectCryptoAsset = (nextAsset: CryptoAsset) => {
+    setCryptoAsset(nextAsset);
+    const nets = ASSET_OPTIONS[nextAsset].supportedNetworks;
+    if (!nets.includes(networkId)) {
+      setNetworkId(nets[0]);
+    }
+    if (errors.wallet) setErrors((p) => ({ ...p, wallet: '' }));
+  };
+
+  const handleCopy = async (key: string, value: string) => {
+    const ok = await copyTextToClipboard(value);
+    if (ok) {
+      setCopiedKey(key);
+      window.setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev));
+      }, 2000);
+    }
+  };
 
   const totals = useMemo(() => {
     const items = tiers
@@ -161,6 +239,11 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
     if (company.trim().length < 2) {
       nextErrors.company = 'Please enter your company or project name.';
     }
+    const activeFamily = NETWORK_META[networkId].family;
+    const rawWallet = merchantWallets[activeFamily].trim();
+    if (!isValidWalletAddress(activeFamily, rawWallet)) {
+      nextErrors.wallet = `Enter a valid ${WALLET_FAMILY_META[activeFamily].label} address to generate your payable crypto link.`;
+    }
     if (!agreedTerms) {
       nextErrors.terms = 'Please accept the Terms and Conditions to continue.';
     }
@@ -168,9 +251,60 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
+    // Persist receiving wallets locally so future links reuse them
+    saveMerchantWallets(merchantWallets);
+    const validWalletMap = getWalletMapFromMerchant(merchantWallets);
+
     const randomDigits = Math.floor(1000 + Math.random() * 9000);
+    const reference = `T2049-${city.code}-${randomDigits}`;
+    const paymentPayload: PaymentLinkPayload = {
+      v: 1,
+      ref: reference,
+      kind: 'tickets',
+      title: `TOKEN2049 ${city.name} Passes`,
+      citySlug: city.slug,
+      description: `${city.dates} · ${city.venue}`,
+      items: totals.items.map((item) => ({
+        name: item.name,
+        qty: item.qty,
+        unitPrice: item.price,
+      })),
+      discountUsd: totals.groupDiscount + totals.promoDiscount || undefined,
+      amountUsd: totals.total,
+      asset: cryptoAsset,
+      networkId,
+      wallets: validWalletMap,
+      recipientLabel: merchantWallets.recipientLabel.trim() || 'TOKEN2049',
+      payerName: fullName.trim(),
+      payerEmail: email.trim(),
+      company: company.trim(),
+      createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 48 * 3600 * 1000).toISOString(),
+    };
+
+    const paymentLinkUrl = buildPaymentLinkUrl(paymentPayload);
+    const savedLink = upsertSavedPaymentLink(paymentPayload, paymentLinkUrl, { status: 'awaiting' });
+
+    if (isOwner && user) {
+      void saveCloudMerchantProfile(user.uid, {
+        ...merchantWallets,
+        defaultAsset: cryptoAsset,
+        defaultNetworkId: networkId,
+      })
+        .then(() =>
+          createCloudPaymentLink(user.uid, savedLink, {
+            ...merchantWallets,
+            defaultAsset: cryptoAsset,
+            defaultNetworkId: networkId,
+          })
+        )
+        .catch(() => {
+          // Local link already created cleanly
+        });
+    }
+
     const booking: SavedBooking = {
-      reference: `T2049-${city.code}-${randomDigits}`,
+      reference,
       citySlug: city.slug,
       cityName: city.name,
       dates: city.dates,
@@ -181,7 +315,10 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
       promoDiscount: totals.promoDiscount,
       promoCode: appliedPromo,
       total: totals.total,
-      paymentMethod: `Crypto (${cryptoAsset})`,
+      paymentMethod: `${cryptoAsset} · ${NETWORK_META[networkId].shortName}`,
+      paymentNetwork: networkId,
+      paymentLinkUrl,
+      receivingAddress: rawWallet,
       attendee: {
         fullName: fullName.trim(),
         email: email.trim(),
@@ -216,21 +353,23 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
     content: item.answer,
   }));
 
-  const cryptoOptions: { id: CryptoAsset; title: string; subtitle: string }[] = [
-    {
-      id: 'USDC',
-      title: 'USDC',
-      subtitle: 'Ethereum · Solana · Base · Polygon',
-    },
+  const cryptoOptions: { id: CryptoAsset; title: string; subtitle: string; badge?: string }[] = [
     {
       id: 'USDT',
       title: 'USDT',
-      subtitle: 'Ethereum · TRON · Arbitrum',
+      subtitle: 'TRON (TRC-20) · Ethereum · Arbitrum',
+      badge: 'Recommended',
+    },
+    {
+      id: 'USDC',
+      title: 'USDC',
+      subtitle: 'Base · Ethereum · Arbitrum · Solana',
+      badge: 'Recommended',
     },
     {
       id: 'ETH',
       title: 'ETH',
-      subtitle: 'Ethereum Mainnet · Instant finality',
+      subtitle: 'Ethereum Mainnet · Base · Arbitrum',
     },
     {
       id: 'BTC',
@@ -285,8 +424,8 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
         <ol className="mt-8 pt-6 border-t border-[var(--hairline)] flex flex-wrap items-center gap-x-8 gap-y-3 text-[13px]">
           {[
             { id: 'select', num: '01', label: 'Select Passes' },
-            { id: 'details', num: '02', label: 'Attendee & Payment' },
-            { id: 'confirmed', num: '03', label: 'Confirmation' },
+            { id: 'details', num: '02', label: 'Attendee & Crypto Wallet' },
+            { id: 'confirmed', num: '03', label: 'Payment Link Ready' },
           ].map((s) => {
             const isCurrent = step === s.id;
             const isDone =
@@ -316,9 +455,9 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
                 <div className="w-11 h-11 rounded-full bg-[var(--frame)] flex items-center justify-center mb-3">
                   <Check className="w-5 h-5 text-[var(--accent-light)]" strokeWidth={2.5} aria-hidden="true" />
                 </div>
-                <p className="label-kicker text-[var(--ink-soft)]">Registration saved locally</p>
+                <p className="label-kicker text-[var(--accent)]">Zero-KYC crypto payment link generated</p>
                 <h2 className="text-[26px] sm:text-[30px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
-                  Booking confirmed for {confirmedBooking.cityName}
+                  Payment link ready for {confirmedBooking.cityName}
                 </h2>
                 <p className="text-[14px] text-[var(--ink-soft)]">
                   Reference <span className="font-mono text-[var(--ink)] font-semibold">{confirmedBooking.reference}</span> · {confirmedBooking.createdAt}
@@ -332,6 +471,58 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
                 <Printer className="w-4 h-4" aria-hidden="true" />
                 <span>Print receipt</span>
               </button>
+            </div>
+
+            {/* Generated Payment Link + QR Card */}
+            <div className="rounded-[8px] border border-[var(--ink)] bg-[#f8faff] p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-12 gap-6 items-center">
+              <div className="sm:col-span-4 flex justify-center">
+                <div className="p-3 rounded-[8px] border border-[var(--hairline)] bg-white">
+                  <QRCodeSVG
+                    value={confirmedBooking.paymentLinkUrl}
+                    size={150}
+                    level="M"
+                    fgColor="#0a0f1f"
+                    bgColor="#ffffff"
+                  />
+                </div>
+              </div>
+              <div className="sm:col-span-8 space-y-3.5 min-w-0">
+                <div>
+                  <p className="label-kicker text-[var(--accent)] mb-1">Shareable payment link</p>
+                  <p className="font-mono text-[11.5px] leading-[1.45] text-[var(--ink)] bg-white border border-[var(--hairline)] rounded-[6px] p-3 break-all max-h-[76px] overflow-y-auto select-all">
+                    {confirmedBooking.paymentLinkUrl}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    type="button"
+                    onClick={() => handleCopy('paylink', confirmedBooking.paymentLinkUrl)}
+                  >
+                    {copiedKey === 'paylink' ? (
+                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                    )}
+                    <span>{copiedKey === 'paylink' ? 'Copied link' : 'Copy payment link'}</span>
+                  </Button>
+                  <a
+                    href={confirmedBooking.paymentLinkUrl}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 h-[38px] rounded-full border border-[var(--hairline)] bg-white text-[12px] font-medium text-[var(--ink)] hover:border-[var(--ink)] transition-colors whitespace-nowrap"
+                  >
+                    <span>Open payment page</span>
+                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  </a>
+                </div>
+                <p className="text-[12px] text-[var(--ink-soft)]">
+                  Receiving wallet:{' '}
+                  <span className="font-mono text-[var(--ink)]">
+                    {shortenAddress(confirmedBooking.receivingAddress)}
+                  </span>{' '}
+                  ({confirmedBooking.paymentMethod})
+                </p>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-[14px]">
@@ -380,18 +571,18 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
                 </span>
               </div>
               <p className="text-[12px] text-[var(--ink-soft)] pt-1">
-                Payment method selected: <span className="text-[var(--ink)] font-medium">{confirmedBooking.paymentMethod}</span>.
-                This is a client-side booking preview stored in your browser — no real transaction has been submitted.
+                Settlement method: <span className="text-[var(--ink)] font-medium">{confirmedBooking.paymentMethod}</span>.
+                Direct wallet-to-wallet settlement — zero KYC and no intermediary custody.
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
-              <Button variant="primary" size="md" to={`/${city.slug}`}>
-                <span>Back to {city.name}</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              <Button variant="primary" size="md" to="/payments">
+                <Link2 className="w-4 h-4" aria-hidden="true" />
+                <span>Manage all payment links</span>
               </Button>
-              <Button variant="secondary" size="md" to={`/${city.slug}/speakers`}>
-                <span>Explore {city.name} speakers</span>
+              <Button variant="secondary" size="md" to={`/${city.slug}`}>
+                <span>Back to {city.name}</span>
               </Button>
               <button
                 type="button"
@@ -653,13 +844,14 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
                   </div>
 
                   {/* Crypto Payment */}
-                  <div className="rounded-[8px] border border-[var(--hairline)] p-6 space-y-4 bg-[var(--canvas)]">
+                  <div className="rounded-[8px] border border-[var(--hairline)] p-6 space-y-5 bg-[var(--canvas)]">
                     <div className="flex items-start justify-between gap-4">
                       <div>
-                        <p className="label-kicker text-[var(--accent)] mb-1">Crypto-only checkout</p>
-                        <h2 className="text-[20px] font-semibold text-[var(--ink)]">Crypto Payment</h2>
+                        <p className="label-kicker text-[var(--accent)] mb-1">Direct wallet-to-wallet · Zero KYC</p>
+                        <h2 className="text-[20px] font-semibold text-[var(--ink)]">Crypto Payment Link</h2>
                         <p className="text-[13px] text-[var(--ink-soft)] mt-1">
-                          Select your settlement currency — preview mode, no onchain funds are charged.
+                          Choose your default asset and network, then enter the public receiving wallet
+                          address for your shareable payment link.
                         </p>
                       </div>
                       <div className="w-10 h-10 rounded-[6px] border border-[var(--hairline)] bg-[#f4f7fc] flex items-center justify-center text-[var(--ink)] shrink-0">
@@ -674,7 +866,7 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
                           <button
                             key={opt.id}
                             type="button"
-                            onClick={() => setCryptoAsset(opt.id)}
+                            onClick={() => handleSelectCryptoAsset(opt.id)}
                             aria-pressed={active}
                             className={`text-left p-4 rounded-[6px] border transition-colors duration-200 cursor-pointer flex flex-col gap-2 ${
                               active
@@ -693,10 +885,84 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
                                 {active && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
                               </span>
                             </div>
+                            {opt.badge && (
+                              <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">
+                                {opt.badge}
+                              </span>
+                            )}
                             <p className="text-[12px] text-[var(--ink-soft)] leading-[1.4]">{opt.subtitle}</p>
                           </button>
                         );
                       })}
+                    </div>
+
+                    {/* Network selector + Receiving wallet input */}
+                    <div className="pt-4 border-t border-[var(--hairline)] space-y-4">
+                      <div>
+                        <p className="label-kicker text-[var(--ink-soft)] mb-2">Network</p>
+                        <div className="flex flex-wrap gap-2">
+                          {ASSET_OPTIONS[cryptoAsset].supportedNetworks.map((netId) => {
+                            const active = networkId === netId;
+                            return (
+                              <button
+                                key={netId}
+                                type="button"
+                                onClick={() => {
+                                  setNetworkId(netId);
+                                  if (errors.wallet) setErrors((p) => ({ ...p, wallet: '' }));
+                                }}
+                                aria-pressed={active}
+                                className={`px-3.5 py-1.5 rounded-[4px] border text-[12px] font-medium cursor-pointer transition-colors ${
+                                  active
+                                    ? 'bg-[#f4f7fc] text-[var(--accent-deep)] border-[var(--accent)]'
+                                    : 'bg-[var(--canvas)] text-[var(--ink-soft)] border-[var(--hairline)] hover:text-[var(--ink)]'
+                                }`}
+                              >
+                                {NETWORK_META[netId].name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {(() => {
+                        const activeFamily = NETWORK_META[networkId].family;
+                        const meta = WALLET_FAMILY_META[activeFamily];
+                        return (
+                          <div>
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                              <label htmlFor="bk-wallet" className="label-kicker text-[var(--ink)]">
+                                Your {meta.label} receiving address *
+                              </label>
+                              <Link
+                                to="/payments"
+                                className="text-[12px] font-medium text-[var(--accent)] hover:underline"
+                              >
+                                Manage all wallets
+                              </Link>
+                            </div>
+                            <input
+                              id="bk-wallet"
+                              type="text"
+                              value={merchantWallets[activeFamily]}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setMerchantWallets((prev) => ({ ...prev, [activeFamily]: val }));
+                                if (errors.wallet) setErrors((p) => ({ ...p, wallet: '' }));
+                              }}
+                              placeholder={meta.placeholder}
+                              className="w-full px-3.5 py-2.5 rounded-[6px] border border-[var(--hairline)] focus:border-[var(--focus)] font-mono text-[13px] text-[var(--ink)]"
+                            />
+                            {errors.wallet ? (
+                              <p role="alert" className="mt-1.5 text-[12px] text-[#b91c1c]">{errors.wallet}</p>
+                            ) : (
+                              <p className="mt-1.5 text-[12px] text-[var(--ink-soft)]">
+                                {meta.helpText} Saved in your browser for future payment links — never enter seed phrases.
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     <label className="flex items-start gap-3 pt-2 cursor-pointer">
@@ -812,15 +1078,16 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
                     form="booking-details-form"
                     className="w-full"
                   >
-                    <span>Complete registration</span>
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    <span>Generate payment link</span>
+                    <Link2 className="w-4 h-4" aria-hidden="true" />
                   </Button>
                 )}
 
                 <div className="pt-2 flex items-start gap-2.5 text-[12px] text-[var(--ink-soft)]">
                   <ShieldCheck className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" aria-hidden="true" />
                   <span>
-                    Official registration preview. Free attendee name transfers available up to 14 days before event doors open.
+                    Zero-KYC direct crypto settlement. Every booking creates a shareable payment
+                    link pointing straight to your own wallet address.
                   </span>
                 </div>
               </div>

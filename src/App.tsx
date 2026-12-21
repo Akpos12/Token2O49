@@ -5,6 +5,7 @@ import {
   Route,
   Routes,
   useLocation,
+  useNavigate,
   useParams,
 } from 'react-router-dom';
 import { CITY_MAP, CITY_TICKET_TIERS, CitySlug } from './data';
@@ -17,6 +18,13 @@ import { Agenda } from './pages/Agenda';
 import { Partners } from './pages/Partners';
 import { Tickets } from './pages/Tickets';
 import { Legal } from './pages/Legal';
+import { Pay } from './pages/Pay';
+import { PaymentLinks } from './pages/PaymentLinks';
+import { ControlRoom } from './pages/ControlRoom';
+import { TicketPass } from './pages/TicketPass';
+import { AuthProvider } from './contexts/AuthContext';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { recordSiteVisit } from './services/controlRoomService';
 
 const CART_STORAGE_KEY = 'token2049_ticket_carts_v2';
 
@@ -44,6 +52,8 @@ function ScrollAndFocusManager({
     if (isValidCity(firstSegment)) {
       onCityDetect(firstSegment);
     }
+
+    void recordSiteVisit(pathname);
 
     window.scrollTo({ top: 0, behavior: 'auto' });
 
@@ -110,7 +120,20 @@ function TicketsRoute({
 
 function AppShell() {
   const location = useLocation();
+  const navigate = useNavigate();
   const isPicker = location.pathname === '/';
+
+  // Private owner shortcut: Ctrl+Shift+. (Windows/Linux) or Cmd+Shift+. (Mac)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'Period') {
+        e.preventDefault();
+        navigate('/control-room');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [navigate]);
 
   const [activeCity, setActiveCity] = useState<CitySlug>('dubai');
   const [cartByCity, setCartByCity] = useState<CartByCity>(() => {
@@ -179,6 +202,10 @@ function AppShell() {
       >
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/pay" element={<Pay />} />
+          <Route path="/payments" element={<PaymentLinks />} />
+          <Route path="/control-room" element={<ControlRoom />} />
+          <Route path="/ticket" element={<TicketPass />} />
           <Route path="/terms" element={<Legal variant="terms" />} />
           <Route path="/privacy" element={<Legal variant="privacy" />} />
           <Route path="/:city" element={<CityRoute />} />
@@ -206,8 +233,12 @@ function AppShell() {
 
 export default function App() {
   return (
-    <HashRouter>
-      <AppShell />
-    </HashRouter>
+    <ErrorBoundary>
+      <AuthProvider>
+        <HashRouter>
+          <AppShell />
+        </HashRouter>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }
