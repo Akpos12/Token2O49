@@ -395,7 +395,7 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
       } catch (err) {
         const rawMsg = err instanceof Error ? err.message : '';
         const friendlyMsg = /did not match the expected pattern/i.test(rawMsg)
-          ? 'Paymento checkout could not be reached from this host. Please try again or choose Direct Wallet Link.'
+          ? 'Paymento checkout could not be reached right now. Please try again shortly.'
           : rawMsg || 'Unable to start Paymento checkout.';
         setErrors({ submit: friendlyMsg });
       } finally {

@@ -148,16 +148,27 @@ export async function createPaymentoCheckout(
     body: JSON.stringify(input),
   });
   const parsed = await readJsonSafely<
-    Partial<CreatePaymentoResult> & { success?: boolean; message?: string }
+    Partial<CreatePaymentoResult> & {
+      success?: boolean;
+      message?: string;
+      error?: string;
+      detail?: string;
+    }
   >(res);
   if (!parsed.ok || !parsed.data) {
     throw new Error(
-      'Paymento checkout server is unavailable on this host. Switch to Direct Wallet Link or refresh the page.'
+      'Paymento checkout is temporarily unavailable on this host. Please refresh the page and try again.'
     );
   }
   const data = parsed.data;
+  const serverMessage = [data.message, data.error, data.detail]
+    .find((value) => typeof value === 'string' && value.trim().length > 0)
+    ?.trim();
   if (!res.ok || !data.success || !data.token || !data.checkoutUrl) {
-    throw new Error(data.message || 'Unable to create Paymento checkout session.');
+    const fallback = !res.ok
+      ? `Unable to create Paymento checkout session (HTTP ${res.status}).`
+      : 'Unable to create Paymento checkout session. Please try again.';
+    throw new Error(serverMessage || fallback);
   }
   return data as CreatePaymentoResult;
 }

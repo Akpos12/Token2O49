@@ -213,6 +213,7 @@ async function startServer() {
       let json: {
         success?: boolean;
         message?: string;
+        error?: string;
         code?: string;
         body?: { token?: string } | string;
       } = {};
@@ -220,6 +221,7 @@ async function startServer() {
         try {
           json = JSON.parse(rawText) as typeof json;
         } catch {
+          console.error('[paymento/request] Non-JSON upstream response:', apiRes.status);
           res.status(502).json({
             success: false,
             message: 'Paymento gateway returned an unexpected non-JSON response. Please try again.',
@@ -228,17 +230,28 @@ async function startServer() {
         }
       }
 
-      const token =
+      const rawToken =
         typeof json.body === 'string'
           ? json.body
           : json.body && typeof json.body === 'object'
             ? json.body.token
             : undefined;
+      const token = typeof rawToken === 'string' ? rawToken.trim() : '';
 
       if (!apiRes.ok || !json.success || !token) {
+        const upstreamMessage =
+          (typeof json.message === 'string' && json.message.trim()) ||
+          (typeof json.error === 'string' && json.error.trim()) ||
+          'Paymento rejected the payment request.';
+        console.error('[paymento/request] Upstream rejection:', {
+          status: apiRes.status,
+          success: Boolean(json.success),
+          code: json.code || undefined,
+          message: upstreamMessage,
+        });
         res.status(apiRes.status >= 400 && apiRes.status < 500 ? apiRes.status : 502).json({
           success: false,
-          message: json.message || 'Paymento rejected the payment request.',
+          message: upstreamMessage,
           code: json.code,
         });
         return;
@@ -252,9 +265,14 @@ async function startServer() {
         checkoutUrl: `${PAYMENTO_PAY_BASE}/${encodeURIComponent(token)}`,
       });
     } catch (error) {
+      const isTimeout = error instanceof Error && error.name === 'AbortError';
+      const detail = error instanceof Error ? error.message.trim() : '';
+      console.error('[paymento/request] Gateway fetch error:', error instanceof Error ? error.name : 'unknown', detail);
       res.status(502).json({
         success: false,
-        message: error instanceof Error ? error.message : 'Unable to reach Paymento gateway.',
+        message: isTimeout
+          ? 'Paymento gateway timed out. Please try again.'
+          : detail || 'Unable to reach Paymento gateway. Please try again.',
       });
     }
   });
@@ -337,9 +355,13 @@ async function startServer() {
         settlement: json.body?.settlement || null,
       });
     } catch (error) {
+      const isTimeout = error instanceof Error && error.name === 'AbortError';
+      const detail = error instanceof Error ? error.message.trim() : '';
       res.status(502).json({
         success: false,
-        message: error instanceof Error ? error.message : 'Unable to verify payment with Paymento.',
+        message: isTimeout
+          ? 'Paymento verification timed out. Please try again.'
+          : detail || 'Unable to verify payment with Paymento.',
       });
     }
   });
@@ -406,7 +428,7 @@ async function startServer() {
     app.use(express.static(distDir));
     app.get('*', (req: Request, res: Response) => {
       if (req.path.startsWith('/api/')) {
-        res.status(404).json({ error: 'Not found' });
+        res.status(404).json({ success: false, message: 'API endpoint not found.' });
         return;
       }
       const indexHtml = path.join(distDir, 'index.html');
