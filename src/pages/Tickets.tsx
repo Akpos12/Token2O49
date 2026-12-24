@@ -50,7 +50,6 @@ import {
 } from '../services/firestorePayments';
 import {
   createPaymentoCheckout,
-  fetchPaymentoStatus,
   markPaymentoOrderProofSubmitted,
   savePaymentoOrderRecord,
   verifyPaymentoCheckout,
@@ -133,7 +132,6 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
   );
   const [assignLater, setAssignLater] = useState(false);
   const [checkoutProvider, setCheckoutProvider] = useState<'paymento' | 'direct'>('paymento');
-  const [paymentoConfigured, setPaymentoConfigured] = useState<boolean | null>(null);
   const [submittingCheckout, setSubmittingCheckout] = useState(false);
   const [verifyingStatus, setVerifyingStatus] = useState(false);
   const [paymentoVerifyResult, setPaymentoVerifyResult] = useState<VerifyPaymentoResult | null>(null);
@@ -144,16 +142,6 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirmedBooking, setConfirmedBooking] = useState<SavedBooking | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    fetchPaymentoStatus().then((status) => {
-      if (active) setPaymentoConfigured(status.configured);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   // Sync saved wallets & default stablecoin preference when signed in
   useEffect(() => {
@@ -1182,11 +1170,6 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
                           After submitting below, you’ll receive your Paymento checkout URL and QR code
                           to pay in USDT, USDC, Bitcoin, Ethereum, or other supported assets.
                         </p>
-                        {paymentoConfigured === false && (
-                          <p role="status" className="text-[12px] text-[#92400e] bg-[#fffbeb] border border-[#fde68a] rounded-[4px] px-3 py-2">
-                            Server key pending: Set <code className="font-mono">PAYMENTO_API_KEY</code> in AI Studio Settings → Secrets to activate live Paymento checkout creation.
-                          </p>
-                        )}
                       </div>
                     ) : (
                       <>

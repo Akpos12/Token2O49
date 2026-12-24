@@ -124,8 +124,7 @@ async function startServer() {
       res.status(503).json({
         success: false,
         configured: false,
-        message:
-          'Paymento checkout key is not active yet. Add PAYMENTO_API_KEY in AI Studio Settings -> Secrets and restart the app.',
+        message: 'Paymento checkout is temporarily unavailable. Please try again shortly.',
       });
       return;
     }
@@ -266,7 +265,7 @@ async function startServer() {
       res.status(503).json({
         success: false,
         configured: false,
-        message: 'PAYMENTO_API_KEY is not configured in server environment.',
+        message: 'Paymento verification is temporarily unavailable. Please try again shortly.',
       });
       return;
     }

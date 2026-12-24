@@ -848,9 +848,9 @@ export function PaymentLinks() {
                 </button>
               </div>
 
-              {linkMode === 'paymento' && paymentoConfigured === false && (
+              {isOwner && linkMode === 'paymento' && paymentoConfigured === false && (
                 <p role="status" className="text-[12px] text-[#92400e] bg-[#fffbeb] border border-[#fde68a] rounded-[6px] px-3.5 py-2.5">
-                  Add <code className="font-mono">PAYMENTO_API_KEY</code> in AI Studio Settings → Secrets to issue live Paymento checkout links (or switch to Direct Wallet Link).
+                  Paymento checkout is unavailable on this host. Switch to Direct Wallet Link to generate a P2P payment URL.
                 </p>
               )}
 
