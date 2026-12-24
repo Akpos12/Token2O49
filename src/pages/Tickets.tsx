@@ -119,7 +119,7 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
   const tiers = CITY_TICKET_TIERS[city.slug];
   const cityCart = cartByCity[city.slug] || {};
 
-  const [step, setStep] = useState<'select' | 'details' | 'confirmed'>('select');
+  const [step, setStep] = useState<'method' | 'select' | 'details' | 'confirmed'>('method');
   const [promoInput, setPromoInput] = useState('');
   const [appliedPromo, setAppliedPromo] = useState<string | null>(null);
   const [promoFeedback, setPromoFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -172,7 +172,7 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
 
   // Reset confirmation view cleanly when switching cities
   useEffect(() => {
-    setStep('select');
+    setStep('method');
     setConfirmedBooking(null);
     setErrors({});
     setMerchantWallets(loadMerchantWallets());
@@ -610,17 +610,18 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
           </div>
         </div>
 
-        {/* Clean 3-step indicator */}
+        {/* Clean 4-step indicator */}
         <ol className="mt-8 pt-6 border-t border-[var(--hairline)] flex flex-wrap items-center gap-x-8 gap-y-3 text-[13px]">
           {[
-            { id: 'select', num: '01', label: 'Select Passes' },
-            { id: 'details', num: '02', label: 'Attendee & Payment' },
-            { id: 'confirmed', num: '03', label: 'Checkout Ready' },
-          ].map((s) => {
+            { id: 'method', num: '01', label: 'Payment Method' },
+            { id: 'select', num: '02', label: 'Select Passes' },
+            { id: 'details', num: '03', label: 'Registration' },
+            { id: 'confirmed', num: '04', label: 'Checkout Ready' },
+          ].map((s, idx) => {
+            const order = ['method', 'select', 'details', 'confirmed'];
+            const currentIdx = order.indexOf(step);
             const isCurrent = step === s.id;
-            const isDone =
-              (step === 'details' && s.id === 'select') ||
-              (step === 'confirmed' && (s.id === 'select' || s.id === 'details'));
+            const isDone = currentIdx > idx;
             return (
               <li
                 key={s.id}
@@ -835,11 +836,51 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
                   setAppliedPromo(null);
                   setPromoInput('');
                   setPromoFeedback(null);
-                  setStep('select');
+                  setStep('method');
                 }}
                 className="text-[13px] font-medium text-[var(--ink-soft)] hover:text-[var(--ink)] px-3 py-2 cursor-pointer"
               >
                 Start a new booking
+              </button>
+            </div>
+          </div>
+        ) : step === 'method' ? (
+          <div className="max-w-[520px] mx-auto py-4 sm:py-8 space-y-5">
+            <div className="space-y-1.5">
+              <p className="label-kicker text-[var(--ink-soft)]">Step 01 · Choose how to pay</p>
+              <h2 className="text-[24px] sm:text-[28px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
+                Select payment method
+              </h2>
+              <p className="text-[14px] text-[var(--ink-soft)]">
+                Click below to continue to pass selection and registration for TOKEN2049 {city.name}.
+              </p>
+            </div>
+
+            <PayWithCryptoCard
+              selected
+              onClick={() => {
+                setCheckoutProvider('paymento');
+                if (errors.wallet || errors.submit) {
+                  setErrors((p) => ({ ...p, wallet: '', submit: '' }));
+                }
+                setStep('select');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              subtitle="Processed by Paymento Commerce."
+            />
+
+            <div className="text-center pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setCheckoutProvider('direct');
+                  if (errors.submit) setErrors((p) => ({ ...p, submit: '' }));
+                  setStep('select');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="text-[13px] font-medium text-[var(--ink-soft)] hover:text-[var(--accent)] underline underline-offset-4 transition-colors cursor-pointer"
+              >
+                Or continue with a direct wallet link
               </button>
             </div>
           </div>
@@ -849,6 +890,23 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
             <div className="lg:col-span-8 space-y-5">
               {step === 'select' ? (
                 <>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+                    <button
+                      type="button"
+                      onClick={() => setStep('method')}
+                      className="inline-flex items-center gap-2 text-[13px] font-medium text-[var(--ink-soft)] hover:text-[var(--ink)] transition-colors duration-200 cursor-pointer"
+                    >
+                      <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                      <span>Change payment method</span>
+                    </button>
+                    <span className="text-[12.5px] font-medium text-[var(--ink-soft)]">
+                      Paying via{' '}
+                      <span className="text-[var(--ink)] font-semibold">
+                        {checkoutProvider === 'paymento' ? 'Paymento Commerce' : 'Direct wallet link'}
+                      </span>
+                    </span>
+                  </div>
+
                   {tiers.map((tier) => {
                     const qty = cityCart[tier.id] || 0;
                     const selected = qty > 0;
