@@ -1,23 +1,150 @@
-import {
-  ApiRequest,
-  ApiResponse,
-  computeAuthoritativeTicketTotal,
-  getPaymentoApiKey,
-  getSafeBaseUrl,
-  PAYMENTO_API_BASE,
-  PAYMENTO_PAY_BASE,
-  readJsonBody,
-  sanitizeOrderId,
-  sendJson,
-} from '../_paymento.js';
+const PAYMENTO_API_BASE = 'https://api.paymento.io/v1';
+const PAYMENTO_PAY_BASE = 'https://pay.paymento.io';
+const MAX_BODY_BYTES = 64 * 1024;
 
-export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
+const CANONICAL_TICKET_PRICES = {
+  dubai: {
+    'super-early-bird': 399,
+    'general-release': 599,
+    'special-access': 4999,
+  },
+  'new-york': {
+    'super-early-bird': 599,
+    'general-release': 1299,
+    'special-access': 5999,
+  },
+  singapore: {
+    'super-early-bird': 399,
+    'general-release': 699,
+    'special-access': 4999,
+  },
+};
+
+function sendJson(res, statusCode, payload) {
+  res.statusCode = statusCode;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(payload));
+}
+
+function getHeaderValue(req, name) {
+  const raw = req.headers?.[name.toLowerCase()];
+  if (Array.isArray(raw)) return raw[0];
+  return typeof raw === 'string' ? raw : undefined;
+}
+
+function getSafeBaseUrl(req) {
+  const configured = (process.env.APP_URL || '').trim();
+  if (configured && /^https?:\/\//i.test(configured) && configured !== 'MY_APP_URL') {
+    return configured.replace(/\/+$/, '');
+  }
+  const forwardedProto = getHeaderValue(req, 'x-forwarded-proto')?.split(',')[0]?.trim();
+  const proto = forwardedProto === 'https' || forwardedProto === 'http' ? forwardedProto : 'https';
+  const hostHeader = (
+    getHeaderValue(req, 'x-forwarded-host') ||
+    getHeaderValue(req, 'host') ||
+    'localhost:3000'
+  )
+    .split(',')[0]
+    .trim();
+  const safeHost = /^[a-zA-Z0-9.:-]+$/.test(hostHeader) ? hostHeader : 'localhost:3000';
+  return `${proto}://${safeHost}`;
+}
+
+function sanitizeOrderId(raw) {
+  if (typeof raw !== 'string') {
+    return `T2049-PAY-${Date.now().toString().slice(-6)}`;
+  }
+  const cleaned = raw.trim().replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64);
+  return cleaned || `T2049-PAY-${Date.now().toString().slice(-6)}`;
+}
+
+function computeAuthoritativeTicketTotal(body) {
+  const citySlug = body.citySlug;
+  if (citySlug !== 'dubai' && citySlug !== 'new-york' && citySlug !== 'singapore') {
+    return null;
+  }
+  if (!Array.isArray(body.items) || body.items.length === 0) {
+    return null;
+  }
+
+  const cityCatalog = CANONICAL_TICKET_PRICES[citySlug];
+  let passCount = 0;
+  let subtotal = 0;
+
+  for (const rawItem of body.items) {
+    if (!rawItem || typeof rawItem !== 'object') return null;
+    const tierId = typeof rawItem.id === 'string' ? rawItem.id : '';
+    const qty = typeof rawItem.qty === 'number' ? Math.floor(rawItem.qty) : 0;
+    const unitPrice = cityCatalog[tierId];
+    if (!unitPrice || !Number.isFinite(qty) || qty < 1 || qty > 20) {
+      return null;
+    }
+    passCount += qty;
+    subtotal += unitPrice * qty;
+  }
+
+  if (passCount <= 0 || subtotal <= 0) return null;
+
+  const groupDiscount = passCount >= 5 ? Math.round(subtotal * 0.1) : 0;
+  const afterGroup = subtotal - groupDiscount;
+  const promoCode = typeof body.promoCode === 'string' ? body.promoCode.trim().toUpperCase() : '';
+  const promoDiscount = promoCode === 'TOKEN10' ? Math.round(afterGroup * 0.1) : 0;
+  return Math.max(1, afterGroup - promoDiscount);
+}
+
+async function readJsonBody(req) {
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+    return req.body;
+  }
+  if (typeof req.body === 'string') {
+    const trimmed = req.body.trim();
+    if (!trimmed) return {};
+    try {
+      const parsed = JSON.parse(trimmed);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  if (Buffer.isBuffer(req.body)) {
+    const trimmed = req.body.toString('utf8').trim();
+    if (!trimmed) return {};
+    try {
+      const parsed = JSON.parse(trimmed);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  const chunks = [];
+  let totalBytes = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    totalBytes += buf.byteLength;
+    if (totalBytes > MAX_BODY_BYTES) {
+      throw new Error('Request payload too large.');
+    }
+    chunks.push(buf);
+  }
+  const raw = Buffer.concat(chunks).toString('utf8').trim();
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export default async function handler(req, res) {
   if (req.method !== 'POST') {
     sendJson(res, 405, { success: false, message: 'Method not allowed.' });
     return;
   }
 
-  const apiKey = getPaymentoApiKey();
+  const apiKey = (process.env.PAYMENTO_API_KEY || '').trim();
   if (!apiKey) {
     sendJson(res, 503, {
       success: false,
@@ -27,7 +154,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     return;
   }
 
-  let body: Record<string, unknown>;
+  let body;
   try {
     body = await readJsonBody(req);
   } catch (error) {
@@ -40,12 +167,12 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
 
   const kind = body.kind === 'tickets' || body.kind === 'sponsorship' ? body.kind : 'custom';
 
-  let finalAmountUsd: number | null = null;
+  let finalAmountUsd = null;
   if (
     kind === 'tickets' &&
     Array.isArray(body.items) &&
     body.items.length > 0 &&
-    body.items.every((i) => i && typeof (i as Record<string, unknown>).id === 'string')
+    body.items.every((i) => i && typeof i.id === 'string')
   ) {
     finalAmountUsd = computeAuthoritativeTicketTotal(body);
   }
@@ -75,7 +202,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
   const baseUrl = getSafeBaseUrl(req);
   const returnUrl = `${baseUrl}/api/paymento/callback`;
 
-  const additionalData: { key: string; value: string }[] = [];
+  const additionalData = [];
   if (typeof body.title === 'string' && body.title.trim()) {
     additionalData.push({ key: 'title', value: body.title.trim().slice(0, 140) });
   }
@@ -94,7 +221,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
       ? body.expiryHours
       : undefined;
 
-  const paymentoPayload: Record<string, unknown> = {
+  const paymentoPayload = {
     fiatAmount: finalAmountUsd.toFixed(2),
     fiatCurrency: 'USD',
     orderId,
@@ -124,16 +251,10 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     clearTimeout(timeout);
 
     const rawText = await apiRes.text();
-    let json: {
-      success?: boolean;
-      message?: string;
-      error?: string;
-      code?: string;
-      body?: { token?: string } | string;
-    } = {};
+    let json = {};
     if (rawText.trim()) {
       try {
-        json = JSON.parse(rawText) as typeof json;
+        json = JSON.parse(rawText);
       } catch {
         console.error('[paymento/request] Non-JSON upstream response:', apiRes.status);
         sendJson(res, 502, {

@@ -1,6 +1,24 @@
-import { ApiRequest, ApiResponse, getSafeBaseUrl } from '../_paymento.js';
+function getHeaderValue(req, name) {
+  const raw = req.headers?.[name.toLowerCase()];
+  if (Array.isArray(raw)) return raw[0];
+  return typeof raw === 'string' ? raw : undefined;
+}
 
-function readParam(req: ApiRequest, key: string, maxLen: number): string {
+function getSafeBaseUrl(req) {
+  const forwardedProto = getHeaderValue(req, 'x-forwarded-proto')?.split(',')[0]?.trim();
+  const proto = forwardedProto === 'https' || forwardedProto === 'http' ? forwardedProto : 'https';
+  const hostHeader = (
+    getHeaderValue(req, 'x-forwarded-host') ||
+    getHeaderValue(req, 'host') ||
+    'localhost:3000'
+  )
+    .split(',')[0]
+    .trim();
+  const safeHost = /^[a-zA-Z0-9.:-]+$/.test(hostHeader) ? hostHeader : 'localhost:3000';
+  return `${proto}://${safeHost}`;
+}
+
+function readParam(req, key, maxLen) {
   const fromQuery = req.query?.[key];
   const rawFromQuery = Array.isArray(fromQuery) ? fromQuery[0] : fromQuery;
   if (typeof rawFromQuery === 'string' && rawFromQuery.trim()) {
@@ -15,7 +33,7 @@ function readParam(req: ApiRequest, key: string, maxLen: number): string {
   }
 }
 
-export default function handler(req: ApiRequest, res: ApiResponse): void {
+export default function handler(req, res) {
   const params = new URLSearchParams();
   const token = readParam(req, 'token', 160);
   const orderId = readParam(req, 'orderId', 64);

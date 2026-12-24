@@ -1,20 +1,79 @@
-import {
-  ApiRequest,
-  ApiResponse,
-  getPaymentoApiKey,
-  ORDER_STATUS_LABELS,
-  PAYMENTO_API_BASE,
-  readJsonBody,
-  sendJson,
-} from '../_paymento.js';
+const PAYMENTO_API_BASE = 'https://api.paymento.io/v1';
+const MAX_BODY_BYTES = 64 * 1024;
 
-export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
+const ORDER_STATUS_LABELS = {
+  0: 'Initialize',
+  1: 'Pending',
+  2: 'PartialPaid',
+  3: 'WaitingToConfirm',
+  4: 'Timeout',
+  5: 'UserCanceled',
+  6: 'Revert',
+  7: 'Paid',
+  8: 'Approve',
+  9: 'Reject',
+  10: 'Refunded',
+};
+
+function sendJson(res, statusCode, payload) {
+  res.statusCode = statusCode;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(payload));
+}
+
+async function readJsonBody(req) {
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+    return req.body;
+  }
+  if (typeof req.body === 'string') {
+    const trimmed = req.body.trim();
+    if (!trimmed) return {};
+    try {
+      const parsed = JSON.parse(trimmed);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  if (Buffer.isBuffer(req.body)) {
+    const trimmed = req.body.toString('utf8').trim();
+    if (!trimmed) return {};
+    try {
+      const parsed = JSON.parse(trimmed);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  const chunks = [];
+  let totalBytes = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    totalBytes += buf.byteLength;
+    if (totalBytes > MAX_BODY_BYTES) {
+      throw new Error('Request payload too large.');
+    }
+    chunks.push(buf);
+  }
+  const raw = Buffer.concat(chunks).toString('utf8').trim();
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export default async function handler(req, res) {
   if (req.method !== 'POST') {
     sendJson(res, 405, { success: false, message: 'Method not allowed.' });
     return;
   }
 
-  const apiKey = getPaymentoApiKey();
+  const apiKey = (process.env.PAYMENTO_API_KEY || '').trim();
   if (!apiKey) {
     sendJson(res, 503, {
       success: false,
@@ -24,7 +83,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     return;
   }
 
-  let body: Record<string, unknown>;
+  let body;
   try {
     body = await readJsonBody(req);
   } catch (error) {
@@ -35,8 +94,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     return;
   }
 
-  const rawToken = body.token;
-  const token = typeof rawToken === 'string' ? rawToken.trim() : '';
+  const token = typeof body.token === 'string' ? body.token.trim() : '';
   if (!/^[a-zA-Z0-9_-]{8,160}$/.test(token)) {
     sendJson(res, 400, {
       success: false,
@@ -61,19 +119,10 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     clearTimeout(timeout);
 
     const rawText = await apiRes.text();
-    let json: {
-      success?: boolean;
-      message?: string;
-      body?: {
-        token?: string;
-        orderId?: string;
-        orderStatus?: number;
-        settlement?: Record<string, unknown>;
-      };
-    } = {};
+    let json = {};
     if (rawText.trim()) {
       try {
-        json = JSON.parse(rawText) as typeof json;
+        json = JSON.parse(rawText);
       } catch {
         sendJson(res, 502, {
           success: false,

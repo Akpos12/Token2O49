@@ -157,7 +157,7 @@ export async function createPaymentoCheckout(
   >(res);
   if (!parsed.ok || !parsed.data) {
     throw new Error(
-      'Paymento checkout is temporarily unavailable on this host. Please refresh the page and try again.'
+      `Paymento checkout is temporarily unavailable (HTTP ${res.status}). Please refresh and try again.`
     );
   }
   const data = parsed.data;
