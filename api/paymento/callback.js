@@ -45,6 +45,6 @@ export default function handler(req, res) {
 
   const qs = params.toString();
   res.statusCode = 302;
-  res.setHeader('Location', `/#/paymento/return${qs ? `?${qs}` : ''}`);
+  res.setHeader('Location', `/paymento/return${qs ? `?${qs}` : ''}`);
   res.end();
 }

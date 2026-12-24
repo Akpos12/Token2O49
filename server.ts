@@ -366,7 +366,7 @@ async function startServer() {
     }
   });
 
-  // Paymento returnUrl callback bridge for HashRouter SPA
+  // Paymento returnUrl callback bridge for BrowserRouter SPA
   app.get('/api/paymento/callback', (req: Request, res: Response) => {
     const params = new URLSearchParams();
     if (typeof req.query.token === 'string' && req.query.token.trim()) {
@@ -379,7 +379,7 @@ async function startServer() {
       params.set('status', req.query.status.trim().slice(0, 16));
     }
     const qs = params.toString();
-    res.redirect(302, `/#/paymento/return${qs ? `?${qs}` : ''}`);
+    res.redirect(302, `/paymento/return${qs ? `?${qs}` : ''}`);
   });
 
   app.use('/api', (_req: Request, res: Response) => {

@@ -50,12 +50,25 @@ function SocialGlyph({ name }: { name: string }) {
   }
 }
 
-export function Footer() {
+interface FooterProps {
+  citySlug?: 'dubai' | 'new-york' | 'singapore';
+}
+
+export function Footer({ citySlug }: FooterProps) {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [subscribedEmail, setSubscribedEmail] = useState<string | null>(null);
   const navigate = useNavigate();
   const tapStateRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
+
+  const cityLabel =
+    citySlug === 'dubai'
+      ? 'Dubai'
+      : citySlug === 'new-york'
+        ? 'New York'
+        : citySlug === 'singapore'
+          ? 'Singapore'
+          : null;
 
   const handleCopyrightTap = () => {
     const now = Date.now();
@@ -207,7 +220,11 @@ export function Footer() {
         {/* Bottom row: wordmark + copyright + two link columns */}
         <div className="pt-[36px] lg:pt-[48px] grid grid-cols-1 md:grid-cols-12 gap-10">
           <div className="md:col-span-6 flex flex-col justify-between gap-6">
-            <Link to="/" aria-label="TOKEN2049 Home" className="inline-flex w-fit">
+            <Link
+              to={citySlug ? `/${citySlug}` : '/'}
+              aria-label={cityLabel ? `TOKEN2049 ${cityLabel}` : 'TOKEN2049 Home'}
+              className="inline-flex items-center gap-3 w-fit"
+            >
               <SmartImage
                 src={ASSETS.logo}
                 alt="TOKEN2049"
@@ -217,6 +234,11 @@ export function Footer() {
                 fallbackLabel="TOKEN2049"
                 className="h-[19px] w-auto brightness-0 invert"
               />
+              {cityLabel && (
+                <span className="text-[12px] uppercase tracking-[0.14em] text-white/65 border-l border-white/25 pl-3">
+                  {cityLabel}
+                </span>
+              )}
             </Link>
             <div
               className="text-[13px] text-white/60 leading-[1.6] select-none"
@@ -227,87 +249,213 @@ export function Footer() {
             </div>
           </div>
 
-          <div className="md:col-span-3">
-            <ul className="space-y-2.5 text-[14px]">
-              <li>
-                <a
-                  href="mailto:info@token2049.com"
-                  className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
-                >
-                  Contact us
-                </a>
-              </li>
-              <li>
-                <Link
-                  to="/terms"
-                  className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
-                >
-                  Terms &amp; Conditions
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/privacy"
-                  className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
-                >
-                  Privacy Policy
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/dubai/agenda"
-                  className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
-                >
-                  Mobile App
-                </Link>
-              </li>
-            </ul>
-          </div>
+          {citySlug ? (
+            <>
+              <div className="md:col-span-3">
+                <ul className="space-y-2.5 text-[14px]">
+                  <li>
+                    <Link
+                      to={`/${citySlug}/speakers`}
+                      className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
+                    >
+                      Speakers
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      to={`/${citySlug}/partners`}
+                      className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
+                    >
+                      Sponsors
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      to={`/${citySlug}/media`}
+                      className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
+                    >
+                      Media
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      to={`/${citySlug}/reports/2025-report`}
+                      className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
+                    >
+                      2025 Report
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      to="/terms-conditions"
+                      className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
+                    >
+                      Terms &amp; Conditions
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      to="/privacy-policy"
+                      className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
+                    >
+                      Privacy Policy
+                    </Link>
+                  </li>
+                </ul>
+              </div>
 
-          <div className="md:col-span-3">
-            <ul className="space-y-2.5 text-[14px]">
-              <li>
-                <Link
-                  to="/"
-                  className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
-                >
-                  TOKEN2049 Global
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/singapore"
-                  className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
-                >
-                  TOKEN2049 Singapore
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/dubai"
-                  className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
-                >
-                  TOKEN2049 Dubai
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/new-york"
-                  className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
-                >
-                  TOKEN2049 New York
-                </Link>
-              </li>
-              <li className="pt-1">
-                <a
-                  href="mailto:careers@token2049.com"
-                  className="label-kicker text-white/60 hover:text-[var(--accent)] transition-colors duration-200"
-                >
-                  CAREERS
-                </a>
-              </li>
-            </ul>
-          </div>
+              <div className="md:col-span-3">
+                <ul className="space-y-2.5 text-[14px]">
+                  <li>
+                    <Link
+                      to="/"
+                      className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
+                    >
+                      TOKEN2049 Global
+                    </Link>
+                  </li>
+                  {citySlug !== 'singapore' && (
+                    <li>
+                      <Link
+                        to="/singapore"
+                        className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
+                      >
+                        TOKEN2049 Singapore
+                      </Link>
+                    </li>
+                  )}
+                  {citySlug !== 'dubai' && (
+                    <li>
+                      <Link
+                        to="/dubai"
+                        className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
+                      >
+                        TOKEN2049 Dubai
+                      </Link>
+                    </li>
+                  )}
+                  {citySlug !== 'new-york' && (
+                    <li>
+                      <Link
+                        to="/new-york"
+                        className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
+                      >
+                        TOKEN2049 New York
+                      </Link>
+                    </li>
+                  )}
+                  <li>
+                    <Link
+                      to={`/${citySlug}/brand-kit`}
+                      className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
+                    >
+                      Brand Kit
+                    </Link>
+                  </li>
+                  <li>
+                    <a
+                      href="mailto:info@token2049.com"
+                      className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
+                    >
+                      Contact us
+                    </a>
+                  </li>
+                  <li className="pt-1">
+                    <a
+                      href="mailto:careers@token2049.com"
+                      className="label-kicker text-white/60 hover:text-[var(--accent)] transition-colors duration-200"
+                    >
+                      Careers
+                    </a>
+                  </li>
+                </ul>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="md:col-span-3">
+                <ul className="space-y-2.5 text-[14px]">
+                  <li>
+                    <a
+                      href="mailto:info@token2049.com"
+                      className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
+                    >
+                      Contact us
+                    </a>
+                  </li>
+                  <li>
+                    <Link
+                      to="/terms-conditions"
+                      className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
+                    >
+                      Terms &amp; Conditions
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      to="/privacy-policy"
+                      className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
+                    >
+                      Privacy Policy
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      to="/mobile-app"
+                      className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
+                    >
+                      Mobile App
+                    </Link>
+                  </li>
+                </ul>
+              </div>
+
+              <div className="md:col-span-3">
+                <ul className="space-y-2.5 text-[14px]">
+                  <li>
+                    <Link
+                      to="/"
+                      className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
+                    >
+                      TOKEN2049 Global
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      to="/singapore"
+                      className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
+                    >
+                      TOKEN2049 Singapore
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      to="/dubai"
+                      className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
+                    >
+                      TOKEN2049 Dubai
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      to="/new-york"
+                      className="text-white/75 hover:text-[var(--accent)] transition-colors duration-200"
+                    >
+                      TOKEN2049 New York
+                    </Link>
+                  </li>
+                  <li className="pt-1">
+                    <a
+                      href="mailto:careers@token2049.com"
+                      className="label-kicker text-white/60 hover:text-[var(--accent)] transition-colors duration-200"
+                    >
+                      CAREERS
+                    </a>
+                  </li>
+                </ul>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </footer>

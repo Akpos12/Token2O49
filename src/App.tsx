@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  HashRouter,
+  BrowserRouter,
   Navigate,
   Route,
   Routes,
@@ -12,12 +12,13 @@ import { CITY_MAP, CITY_TICKET_TIERS, CitySlug } from './data';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { Home } from './pages/Home';
-import { City } from './pages/City';
+import { DubaiPage } from './pages/DubaiPage';
 import { Speakers } from './pages/Speakers';
 import { Agenda } from './pages/Agenda';
 import { Partners } from './pages/Partners';
 import { Tickets } from './pages/Tickets';
 import { Legal } from './pages/Legal';
+import { InfoPage } from './pages/InfoPage';
 import { Pay } from './pages/Pay';
 import { PaymentLinks } from './pages/PaymentLinks';
 import { ControlRoom } from './pages/ControlRoom';
@@ -46,7 +47,7 @@ function ScrollAndFocusManager({
 }: {
   onCityDetect: (city: CitySlug) => void;
 }) {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
 
   useEffect(() => {
     const firstSegment = pathname.split('/').filter(Boolean)[0];
@@ -55,6 +56,17 @@ function ScrollAndFocusManager({
     }
 
     void recordSiteVisit(pathname);
+
+    if (hash) {
+      const id = hash.replace(/^#/, '');
+      const frame = window.requestAnimationFrame(() => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth' });
+        }
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
 
     window.scrollTo({ top: 0, behavior: 'auto' });
 
@@ -69,7 +81,7 @@ function ScrollAndFocusManager({
     });
 
     return () => window.cancelAnimationFrame(frame);
-  }, [pathname, onCityDetect]);
+  }, [pathname, hash, onCityDetect]);
 
   return null;
 }
@@ -77,7 +89,7 @@ function ScrollAndFocusManager({
 function CityRoute() {
   const { city } = useParams();
   if (!isValidCity(city)) return <Navigate to="/dubai" replace />;
-  return <City city={CITY_MAP[city]} />;
+  return <DubaiPage slug={city} />;
 }
 
 function SpeakersRoute() {
@@ -96,6 +108,12 @@ function PartnersRoute() {
   const { city } = useParams();
   if (!isValidCity(city)) return <Navigate to="/dubai/partners" replace />;
   return <Partners city={CITY_MAP[city]} />;
+}
+
+function InfoRoute({ variant }: { variant: 'report' | 'brand-kit' | 'media' }) {
+  const { city } = useParams();
+  if (!isValidCity(city)) return <Navigate to="/dubai" replace />;
+  return <InfoPage variant={variant} citySlug={city} />;
 }
 
 function TicketsRoute({
@@ -123,6 +141,10 @@ function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const isPicker = location.pathname === '/';
+  const isStandaloneEventPage =
+    location.pathname === '/dubai' ||
+    location.pathname === '/new-york' ||
+    location.pathname === '/singapore';
 
   // Private owner shortcut: Ctrl+Shift+. (Windows/Linux) or Cmd+Shift+. (Mac)
   useEffect(() => {
@@ -185,50 +207,72 @@ function AppShell() {
   const ticketCount = activeTiers.reduce((sum, t) => sum + (activeCart[t.id] || 0), 0);
 
   return (
-    <div className="page flex flex-col bg-[var(--frame)] text-[var(--ink-invert)]">
+    <div
+      className={
+        isStandaloneEventPage
+          ? 'min-h-screen w-full bg-white text-[#061332]'
+          : 'page flex flex-col bg-[var(--frame)] text-[var(--ink-invert)]'
+      }
+    >
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-4 focus:py-2 focus:bg-[var(--accent)] focus:text-white focus:rounded-[4px]"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[250] focus:px-4 focus:py-2 focus:bg-[var(--accent)] focus:text-white focus:rounded-[4px]"
       >
         Skip to main content
       </a>
 
       <ScrollAndFocusManager onCityDetect={setActiveCity} />
 
-      {!isPicker && <Header activeCity={activeCity} ticketCount={ticketCount} />}
+      {!isPicker && !isStandaloneEventPage && (
+        <Header activeCity={activeCity} ticketCount={ticketCount} />
+      )}
 
-      <main
-        id="main-content"
-        className="flex-1 w-full bg-[var(--canvas)] text-[var(--ink)]"
-      >
+      {isStandaloneEventPage ? (
         <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/pay" element={<Pay />} />
-          <Route path="/paymento/return" element={<PaymentoReturn />} />
-          <Route path="/payments" element={<PaymentLinks />} />
-          <Route path="/control-room" element={<ControlRoom />} />
-          <Route path="/ticket" element={<TicketPass />} />
-          <Route path="/terms" element={<Legal variant="terms" />} />
-          <Route path="/privacy" element={<Legal variant="privacy" />} />
-          <Route path="/:city" element={<CityRoute />} />
-          <Route path="/:city/speakers" element={<SpeakersRoute />} />
-          <Route path="/:city/agenda" element={<AgendaRoute />} />
-          <Route path="/:city/partners" element={<PartnersRoute />} />
-          <Route
-            path="/:city/tickets"
-            element={
-              <TicketsRoute
-                cartByCity={cartByCity}
-                onUpdateCart={handleUpdateCart}
-                onClearCityCart={handleClearCityCart}
-              />
-            }
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="/dubai" element={<DubaiPage slug="dubai" />} />
+          <Route path="/new-york" element={<DubaiPage slug="new-york" />} />
+          <Route path="/singapore" element={<DubaiPage slug="singapore" />} />
         </Routes>
-      </main>
+      ) : (
+        <main
+          id="main-content"
+          className="flex-1 w-full bg-[var(--canvas)] text-[var(--ink)]"
+        >
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/pay" element={<Pay />} />
+            <Route path="/paymento/return" element={<PaymentoReturn />} />
+            <Route path="/payments" element={<PaymentLinks />} />
+            <Route path="/control-room" element={<ControlRoom />} />
+            <Route path="/ticket" element={<TicketPass />} />
+            <Route path="/mobile-app" element={<InfoPage variant="mobile-app" />} />
+            <Route path="/terms-conditions" element={<Legal variant="terms" />} />
+            <Route path="/privacy-policy" element={<Legal variant="privacy" />} />
+            <Route path="/terms" element={<Navigate to="/terms-conditions" replace />} />
+            <Route path="/privacy" element={<Navigate to="/privacy-policy" replace />} />
+            <Route path="/:city" element={<CityRoute />} />
+            <Route path="/:city/speakers" element={<SpeakersRoute />} />
+            <Route path="/:city/agenda" element={<AgendaRoute />} />
+            <Route path="/:city/partners" element={<PartnersRoute />} />
+            <Route path="/:city/reports/2025-report" element={<InfoRoute variant="report" />} />
+            <Route path="/:city/brand-kit" element={<InfoRoute variant="brand-kit" />} />
+            <Route path="/:city/media" element={<InfoRoute variant="media" />} />
+            <Route
+              path="/:city/tickets"
+              element={
+                <TicketsRoute
+                  cartByCity={cartByCity}
+                  onUpdateCart={handleUpdateCart}
+                  onClearCityCart={handleClearCityCart}
+                />
+              }
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </main>
+      )}
 
-      <Footer />
+      {!isStandaloneEventPage && <Footer />}
     </div>
   );
 }
@@ -237,9 +281,9 @@ export default function App() {
   return (
     <ErrorBoundary>
       <AuthProvider>
-        <HashRouter>
+        <BrowserRouter>
           <AppShell />
-        </HashRouter>
+        </BrowserRouter>
       </AuthProvider>
     </ErrorBoundary>
   );

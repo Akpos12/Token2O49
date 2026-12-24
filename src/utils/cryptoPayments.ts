@@ -486,8 +486,7 @@ export function decodePaymentPayload(encoded: string): PaymentLinkPayload | null
 export function buildPaymentLinkUrl(payload: PaymentLinkPayload): string {
   const encoded = encodePaymentPayload(payload);
   const origin = window.location.origin;
-  const pathname = window.location.pathname;
-  return `${origin}${pathname}#/pay?p=${encoded}`;
+  return `${origin}/pay?p=${encoded}`;
 }
 
 export function generatePaymentReference(prefix = 'PAY'): string {

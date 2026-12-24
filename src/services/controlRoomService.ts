@@ -127,7 +127,7 @@ function decodeUtf8Base64Url(b64url: string): string {
 
 export function buildTicketPassUrl(payload: TicketPassPayload): string {
   const encoded = encodeUtf8Base64Url(JSON.stringify(payload));
-  return `${window.location.origin}${window.location.pathname}#/ticket?p=${encoded}`;
+  return `${window.location.origin}/ticket?p=${encoded}`;
 }
 
 export function decodeTicketPassPayload(encoded: string): TicketPassPayload | null {

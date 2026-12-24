@@ -46,7 +46,7 @@ export function Legal({ variant }: LegalProps) {
 
         <div className="mt-10 flex items-center gap-6 text-[13px]">
           <Link
-            to={isTerms ? '/privacy' : '/terms'}
+            to={isTerms ? '/privacy-policy' : '/terms-conditions'}
             className="text-[var(--ink)] underline underline-offset-4 hover:text-[var(--accent)] transition-colors duration-200"
           >
             Read {isTerms ? 'Privacy Policy' : 'Terms of Service'}

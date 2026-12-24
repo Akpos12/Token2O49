@@ -308,8 +308,73 @@ const PARTNER_MARQUEE_ROWS: MarqueeLogo[][] = [
 ];
 
 const COPIES = [0, 1, 2, 3];
+const EVENT_HALVES = [0, 1];
 
-export function PartnerLogoMarquee({ className = '' }: { className?: string }) {
+export function PartnerLogoMarquee({
+  className = '',
+  variant = 'default',
+}: {
+  className?: string;
+  variant?: 'default' | 'event';
+}) {
+  if (variant === 'event') {
+    return (
+      <section
+        aria-label="Attended by industry leaders"
+        className={`section_partner-logos is-light${className ? ` ${className}` : ''}`}
+      >
+        <div className="padding-section-medium padding-section-bottom-half">
+          <div className="padding-global mb-10">
+            <div className="container-large">
+              <h2 className="heading-style-h3">Attended by industry leaders</h2>
+            </div>
+          </div>
+
+          <div className="logos-style-1_list is-invert">
+            {PARTNER_MARQUEE_ROWS.map((row, rowIdx) => {
+              const isAlt = rowIdx % 2 === 1;
+              const baseLogos = row.length === 4 ? [...row, ...row] : row;
+              const durationSec = isAlt ? 46 : 42;
+              const delaySec = -(rowIdx * 5);
+
+              return (
+                <div
+                  key={`event-partner-track-${rowIdx + 1}`}
+                  data-partners-track={rowIdx + 1}
+                  className={`logos-style-1_track-wrap${isAlt ? ' is-alt' : ''}`}
+                >
+                  <div
+                    className="logos-style-1_track"
+                    style={{
+                      animationDuration: `${durationSec}s`,
+                      animationDelay: `${delaySec}s`,
+                    }}
+                  >
+                    {EVENT_HALVES.map((halfIdx) =>
+                      baseLogos.map((logo, logoIdx) => (
+                        <img
+                          key={`ev-r${rowIdx}-h${halfIdx}-l${logoIdx}-${logo.alt}`}
+                          src={logo.src}
+                          alt={halfIdx === 0 && logoIdx < row.length ? logo.alt : ''}
+                          aria-hidden={halfIdx > 0 || logoIdx >= row.length ? true : undefined}
+                          width={80}
+                          height={30}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          className="logos-style-1_logo"
+                        />
+                      ))
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section
       aria-label="Attended by industry leaders"
