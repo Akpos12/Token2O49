@@ -9,11 +9,12 @@ import {
   ExternalLink,
   Link2,
   LogOut,
+  RefreshCw,
   ShieldCheck,
   Trash2,
   Wallet,
 } from 'lucide-react';
-import { CITIES, CitySlug } from '../data';
+import { CITIES, CITY_MAP, CITY_TICKET_TIERS, CitySlug, TicketTier } from '../data';
 import { Section } from '../components/Section';
 import { Button } from '../components/Button';
 import { useAuth } from '../contexts/AuthContext';
@@ -51,6 +52,25 @@ import {
   WALLET_FAMILY_META,
   WalletFamily,
 } from '../utils/cryptoPayments';
+import {
+  createPaymentoCheckout,
+  fetchPaymentoStatus,
+  savePaymentoOrderRecord,
+  verifyPaymentoCheckout,
+} from '../services/paymentoService';
+
+function extractPaymentoToken(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname === 'pay.paymento.io') {
+      const seg = parsed.pathname.replace(/^\/+/, '').split('/')[0];
+      return seg || null;
+    }
+  } catch {
+    // Not a standard URL
+  }
+  return null;
+}
 
 const EXPIRY_OPTIONS = [
   { value: 0, label: 'No expiry' },
@@ -68,14 +88,6 @@ const PRESET_TEMPLATES: {
   amount: string;
   description: string;
 }[] = [
-  {
-    id: 'ticket-single',
-    label: '1× Pass',
-    kind: 'tickets',
-    title: 'TOKEN2049 General Pass',
-    amount: '999',
-    description: 'Single conference delegate pass settlement.',
-  },
   {
     id: 'gold-deposit',
     label: 'Gold Sponsor',
@@ -129,8 +141,23 @@ export function PaymentLinks() {
   const [expiryHours, setExpiryHours] = useState(48);
 
   const [formError, setFormError] = useState('');
+  const [linkMode, setLinkMode] = useState<'paymento' | 'direct'>('paymento');
+  const [paymentoConfigured, setPaymentoConfigured] = useState<boolean | null>(null);
+  const [creatingLink, setCreatingLink] = useState(false);
+  const [verifyingRef, setVerifyingRef] = useState<string | null>(null);
+  const [verifyFeedback, setVerifyFeedback] = useState<string | null>(null);
   const [generatedLink, setGeneratedLink] = useState<SavedPaymentLink | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchPaymentoStatus().then((status) => {
+      if (active) setPaymentoConfigured(status.configured);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Sync wallet profile and payment link history when signed in as owner
   useEffect(() => {
@@ -230,6 +257,141 @@ export function PaymentLinks() {
     }
   };
 
+  const activePresetCity: CitySlug = citySlug || 'dubai';
+  const activeTicketTiers = CITY_TICKET_TIERS[activePresetCity];
+  const [batchGenerating, setBatchGenerating] = useState(false);
+
+  const handleApplyTicketTier = (targetCity: CitySlug, tier: TicketTier) => {
+    const info = CITY_MAP[targetCity];
+    setKind('tickets');
+    setCitySlug(targetCity);
+    setTitle(`TOKEN2049 ${info.name} — ${tier.name}`);
+    setAmountUsd(String(tier.price));
+    setDescription(`${info.dates} · ${info.venue} · ${tier.label}. ${tier.description}`);
+    setRefInput(generatePaymentReference(`${info.code}-TKT`));
+    setFormError('');
+  };
+
+  const handleGenerateBatchTickets = async (targetCities: CitySlug[]) => {
+    setFormError('');
+    setVerifyFeedback(null);
+    const family = NETWORK_META[networkId].family;
+    const latestWalletMap = getWalletMapFromMerchant(wallets);
+    if (linkMode === 'direct' && !latestWalletMap[family]) {
+      setFormError(
+        `Add a valid ${WALLET_FAMILY_META[family].label} above before generating direct ${asset} (${NETWORK_META[networkId].shortName}) ticket links.`
+      );
+      return;
+    }
+
+    setBatchGenerating(true);
+    try {
+      if (linkMode === 'direct') {
+        saveMerchantWallets(wallets);
+      }
+      const created: SavedPaymentLink[] = [];
+      const usedRefs = new Set<string>(links.map((l) => l.ref));
+
+      for (const slug of targetCities) {
+        const info = CITY_MAP[slug];
+        for (const tier of CITY_TICKET_TIERS[slug]) {
+          let ref = generatePaymentReference(`${info.code}-TKT`);
+          while (usedRefs.has(ref)) {
+            ref = generatePaymentReference(`${info.code}-TKT`);
+          }
+          usedRefs.add(ref);
+
+          const itemTitle = `TOKEN2049 ${info.name} — ${tier.name}`;
+          const itemDesc = `${info.dates} · ${info.venue} · ${tier.label}. ${tier.description}`;
+          let checkoutUrl = '';
+
+          if (linkMode === 'paymento') {
+            const session = await createPaymentoCheckout({
+              kind: 'tickets',
+              orderId: ref,
+              fiatAmount: tier.price,
+              title: itemTitle,
+              citySlug: slug,
+              items: [{ id: tier.id, name: `${info.name} · ${tier.name}`, qty: 1, unitPrice: tier.price }],
+              emailAddress: payerEmail.trim() || undefined,
+              payerName: payerName.trim() || undefined,
+              company: company.trim() || undefined,
+              expiryHours,
+            });
+            checkoutUrl = session.checkoutUrl;
+            savePaymentoOrderRecord({
+              token: session.token,
+              orderId: session.orderId,
+              checkoutUrl: session.checkoutUrl,
+              title: itemTitle,
+              citySlug: slug,
+              amountUsd: session.amountUsd,
+              payerName: payerName.trim() || undefined,
+              payerEmail: payerEmail.trim() || undefined,
+              company: company.trim() || undefined,
+              itemsSummary: `1× ${tier.name}`,
+              createdAt: new Date().toISOString(),
+            });
+          }
+
+          const payload: PaymentLinkPayload = {
+            v: 1,
+            ref,
+            kind: 'tickets',
+            title: itemTitle,
+            citySlug: slug,
+            description: itemDesc,
+            items: [{ name: `${info.name} · ${tier.name}`, qty: 1, unitPrice: tier.price }],
+            amountUsd: tier.price,
+            asset,
+            networkId,
+            wallets: linkMode === 'direct' ? latestWalletMap : {},
+            recipientLabel:
+              linkMode === 'paymento'
+                ? 'TOKEN2049 · Paymento'
+                : wallets.recipientLabel.trim() || 'TOKEN2049',
+            payerName: payerName.trim() || undefined,
+            payerEmail: payerEmail.trim() || undefined,
+            company: company.trim() || undefined,
+            createdAt: new Date().toISOString(),
+            expiresAt:
+              expiryHours > 0
+                ? new Date(Date.now() + expiryHours * 3600 * 1000).toISOString()
+                : undefined,
+          };
+
+          const url = linkMode === 'paymento' ? checkoutUrl : buildPaymentLinkUrl(payload);
+          const saved = upsertSavedPaymentLink(payload, url, { status: 'awaiting' });
+          created.push(saved);
+
+          if (isOwner && user) {
+            await createCloudPaymentLink(user.uid, saved, {
+              ...wallets,
+              defaultAsset: asset,
+              defaultNetworkId: networkId,
+            });
+          }
+        }
+      }
+
+      if (created.length > 0) {
+        setGeneratedLink(created[0]);
+      }
+      if (isOwner && user) {
+        const freshCloud = await loadCloudPaymentLinks(user.uid);
+        setLinks(freshCloud);
+      } else {
+        setLinks(loadSavedPaymentLinks());
+      }
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : 'Unable to batch-generate Paymento ticket links.'
+      );
+    } finally {
+      setBatchGenerating(false);
+    }
+  };
+
   const handleApplyTemplate = (tpl: (typeof PRESET_TEMPLATES)[number]) => {
     setKind(tpl.kind);
     setTitle(tpl.title);
@@ -246,6 +408,7 @@ export function PaymentLinks() {
   const handleGenerateLink = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
+    setVerifyFeedback(null);
 
     const parsedAmount = Number(amountUsd.replace(/,/g, '').trim());
     if (!title.trim()) {
@@ -259,57 +422,138 @@ export function PaymentLinks() {
 
     const family = NETWORK_META[networkId].family;
     const latestWalletMap = getWalletMapFromMerchant(wallets);
-    if (!latestWalletMap[family]) {
+    if (linkMode === 'direct' && !latestWalletMap[family]) {
       setFormError(
         `Add a valid ${WALLET_FAMILY_META[family].label} above before generating a ${asset} (${NETWORK_META[networkId].shortName}) payment link.`
       );
       return;
     }
 
-    // Persist wallets automatically when creating a link so checkout & history stay in sync
-    saveMerchantWallets(wallets);
-
     const ref = refInput.trim() || generatePaymentReference('PAY');
-    const payload: PaymentLinkPayload = {
-      v: 1,
-      ref,
-      kind,
-      title: title.trim(),
-      citySlug: citySlug || undefined,
-      description: description.trim() || undefined,
-      items: [{ name: title.trim(), qty: 1, unitPrice: Math.round(parsedAmount * 100) / 100 }],
-      amountUsd: Math.round(parsedAmount * 100) / 100,
-      asset,
-      networkId,
-      wallets: latestWalletMap,
-      recipientLabel: wallets.recipientLabel.trim() || 'TOKEN2049',
-      payerName: payerName.trim() || undefined,
-      payerEmail: payerEmail.trim() || undefined,
-      company: company.trim() || undefined,
-      createdAt: new Date().toISOString(),
-      expiresAt:
-        expiryHours > 0
-          ? new Date(Date.now() + expiryHours * 3600 * 1000).toISOString()
-          : undefined,
-    };
+    const roundedAmount = Math.round(parsedAmount * 100) / 100;
 
-    const url = buildPaymentLinkUrl(payload);
-    const saved = upsertSavedPaymentLink(payload, url, { status: 'awaiting' });
-    setGeneratedLink(saved);
-    if (isOwner && user) {
-      await createCloudPaymentLink(user.uid, saved, {
-        ...wallets,
-        defaultAsset: asset,
-        defaultNetworkId: networkId,
-      });
-      const freshCloud = await loadCloudPaymentLinks(user.uid);
-      setLinks(freshCloud);
-    } else {
-      setLinks(loadSavedPaymentLinks());
+    setCreatingLink(true);
+    try {
+      let url = '';
+      if (linkMode === 'paymento') {
+        const session = await createPaymentoCheckout({
+          kind,
+          orderId: ref,
+          fiatAmount: roundedAmount,
+          title: title.trim(),
+          citySlug: citySlug || undefined,
+          emailAddress: payerEmail.trim() || undefined,
+          payerName: payerName.trim() || undefined,
+          company: company.trim() || undefined,
+          expiryHours,
+        });
+        url = session.checkoutUrl;
+        savePaymentoOrderRecord({
+          token: session.token,
+          orderId: session.orderId,
+          checkoutUrl: session.checkoutUrl,
+          title: title.trim(),
+          citySlug: citySlug || undefined,
+          amountUsd: session.amountUsd,
+          payerName: payerName.trim() || undefined,
+          payerEmail: payerEmail.trim() || undefined,
+          company: company.trim() || undefined,
+          itemsSummary: title.trim(),
+          createdAt: new Date().toISOString(),
+        });
+      } else {
+        saveMerchantWallets(wallets);
+      }
+
+      const payload: PaymentLinkPayload = {
+        v: 1,
+        ref,
+        kind,
+        title: title.trim(),
+        citySlug: citySlug || undefined,
+        description: description.trim() || undefined,
+        items: [{ name: title.trim(), qty: 1, unitPrice: roundedAmount }],
+        amountUsd: roundedAmount,
+        asset,
+        networkId,
+        wallets: linkMode === 'direct' ? latestWalletMap : {},
+        recipientLabel:
+          linkMode === 'paymento'
+            ? 'TOKEN2049 · Paymento'
+            : wallets.recipientLabel.trim() || 'TOKEN2049',
+        payerName: payerName.trim() || undefined,
+        payerEmail: payerEmail.trim() || undefined,
+        company: company.trim() || undefined,
+        createdAt: new Date().toISOString(),
+        expiresAt:
+          expiryHours > 0
+            ? new Date(Date.now() + expiryHours * 3600 * 1000).toISOString()
+            : undefined,
+      };
+
+      if (linkMode === 'direct') {
+        url = buildPaymentLinkUrl(payload);
+      }
+
+      const saved = upsertSavedPaymentLink(payload, url, { status: 'awaiting' });
+      setGeneratedLink(saved);
+      if (isOwner && user) {
+        await createCloudPaymentLink(user.uid, saved, {
+          ...wallets,
+          defaultAsset: asset,
+          defaultNetworkId: networkId,
+        });
+        const freshCloud = await loadCloudPaymentLinks(user.uid);
+        setLinks(freshCloud);
+      } else {
+        setLinks(loadSavedPaymentLinks());
+      }
+      setRefInput(
+        generatePaymentReference(kind === 'sponsorship' ? 'SPN' : kind === 'tickets' ? 'TKT' : 'PAY')
+      );
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : 'Unable to create Paymento checkout link.'
+      );
+    } finally {
+      setCreatingLink(false);
     }
-    setRefInput(
-      generatePaymentReference(kind === 'sponsorship' ? 'SPN' : kind === 'tickets' ? 'TKT' : 'PAY')
-    );
+  };
+
+  const handleVerifyPaymentoLink = async (link: SavedPaymentLink) => {
+    const token = extractPaymentoToken(link.url);
+    if (!token) return;
+    setVerifyingRef(link.ref);
+    setVerifyFeedback(null);
+    try {
+      const verified = await verifyPaymentoCheckout(token);
+      if (verified.isPaid) {
+        if (isOwner && user) {
+          await updateCloudPaymentLinkStatus(user.uid, link.ref, {
+            status: 'paid',
+            txHash: `paymento:${verified.token}`,
+          });
+          setLinks(await loadCloudPaymentLinks(user.uid));
+        } else {
+          setLinks(
+            updateSavedPaymentLinkStatus(link.ref, {
+              status: 'paid',
+              txHash: `paymento:${verified.token}`,
+            })
+          );
+        }
+        if (generatedLink?.ref === link.ref) {
+          setGeneratedLink({ ...generatedLink, status: 'paid', txHash: `paymento:${verified.token}` });
+        }
+        setVerifyFeedback(`${link.ref}: Paymento verified (${verified.statusLabel}).`);
+      } else {
+        setVerifyFeedback(`${link.ref}: Paymento status is ${verified.statusLabel}.`);
+      }
+    } catch (err) {
+      setVerifyFeedback(err instanceof Error ? err.message : 'Verification request failed.');
+    } finally {
+      setVerifyingRef(null);
+    }
   };
 
   const handleCopy = async (key: string, value: string) => {
@@ -543,37 +787,144 @@ export function PaymentLinks() {
                   Generate a shareable payment link
                 </h2>
                 <p className="text-[13px] text-[var(--ink-soft)] mt-1">
-                  Every link encodes the order total, line items, and your configured wallet
-                  addresses directly into the URL — share it via Telegram, X, WhatsApp, or email.
+                  Create a hosted Paymento crypto checkout link (pay.paymento.io) or encode your own
+                  non-custodial wallets directly into a P2P checkout link.
                 </p>
               </div>
 
-              {/* Stablecoin quick focus */}
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="label-kicker text-[var(--ink-soft)] mr-1">Recommended:</span>
-                {(['USDT', 'USDC'] as CryptoAsset[]).map((coin) => {
-                  const isActive = asset === coin;
-                  return (
-                    <button
-                      key={coin}
-                      type="button"
-                      onClick={() => handleSelectAsset(coin)}
-                      aria-pressed={isActive}
-                      className={`px-3.5 py-1.5 rounded-[4px] border text-[12px] font-semibold transition-colors cursor-pointer ${
-                        isActive
-                          ? 'bg-[var(--ink)] text-white border-[var(--ink)]'
-                          : 'bg-[#f4f7fc] text-[var(--accent-deep)] border-[#c9d8f5] hover:border-[var(--accent)]'
-                      }`}
-                    >
-                      {coin} {coin === 'USDT' ? '(TRC-20 · ERC-20 · Arbitrum)' : '(Base · ERC-20 · Solana)'}
-                    </button>
-                  );
-                })}
+              {/* Checkout Engine Selector */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLinkMode('paymento');
+                    setFormError('');
+                  }}
+                  aria-pressed={linkMode === 'paymento'}
+                  className={`text-left p-3.5 rounded-[6px] border transition-colors cursor-pointer ${
+                    linkMode === 'paymento'
+                      ? 'border-[var(--ink)] bg-[#f4f7fc]'
+                      : 'border-[var(--hairline)] bg-[var(--canvas)] hover:border-[#9eb1d1]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13.5px] font-semibold text-[var(--ink)]">
+                      Paymento Checkout
+                    </span>
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">
+                      Configured
+                    </span>
+                  </div>
+                  <p className="text-[12px] text-[var(--ink-soft)] mt-1">
+                    Hosted multi-coin crypto invoice at pay.paymento.io with live verification.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLinkMode('direct');
+                    setFormError('');
+                  }}
+                  aria-pressed={linkMode === 'direct'}
+                  className={`text-left p-3.5 rounded-[6px] border transition-colors cursor-pointer ${
+                    linkMode === 'direct'
+                      ? 'border-[var(--ink)] bg-[#f4f7fc]'
+                      : 'border-[var(--hairline)] bg-[var(--canvas)] hover:border-[#9eb1d1]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13.5px] font-semibold text-[var(--ink)]">
+                      Direct Wallet Link
+                    </span>
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-soft)]">
+                      P2P URL
+                    </span>
+                  </div>
+                  <p className="text-[12px] text-[var(--ink-soft)] mt-1">
+                    Uses your own EVM, Solana, TRON, or Bitcoin addresses entered above.
+                  </p>
+                </button>
               </div>
 
-              {/* Quick presets */}
+              {linkMode === 'paymento' && paymentoConfigured === false && (
+                <p role="status" className="text-[12px] text-[#92400e] bg-[#fffbeb] border border-[#fde68a] rounded-[6px] px-3.5 py-2.5">
+                  Add <code className="font-mono">PAYMENTO_API_KEY</code> in AI Studio Settings → Secrets to issue live Paymento checkout links (or switch to Direct Wallet Link).
+                </p>
+              )}
+
+              {/* Stablecoin quick focus */}
+              {linkMode === 'direct' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="label-kicker text-[var(--ink-soft)] mr-1">Recommended:</span>
+                  {(['USDT', 'USDC'] as CryptoAsset[]).map((coin) => {
+                    const isActive = asset === coin;
+                    return (
+                      <button
+                        key={coin}
+                        type="button"
+                        onClick={() => handleSelectAsset(coin)}
+                        aria-pressed={isActive}
+                        className={`px-3.5 py-1.5 rounded-[4px] border text-[12px] font-semibold transition-colors cursor-pointer ${
+                          isActive
+                            ? 'bg-[var(--ink)] text-white border-[var(--ink)]'
+                            : 'bg-[#f4f7fc] text-[var(--accent-deep)] border-[#c9d8f5] hover:border-[var(--accent)]'
+                        }`}
+                      >
+                        {coin} {coin === 'USDT' ? '(TRC-20 · ERC-20 · Arbitrum)' : '(Base · ERC-20 · Solana)'}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Ticket quick presets by edition */}
+              <div className="space-y-2.5 rounded-[6px] border border-[var(--hairline)] bg-[#f8faff] p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="label-kicker text-[var(--ink-soft)]">
+                    Ticket presets · {CITY_MAP[activePresetCity].name}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={batchGenerating}
+                      onClick={() => void handleGenerateBatchTickets([activePresetCity])}
+                      className="text-[11px] font-semibold text-[var(--accent)] hover:underline cursor-pointer disabled:opacity-50"
+                    >
+                      {batchGenerating
+                        ? 'Generating…'
+                        : `Generate all 3 ${CITY_MAP[activePresetCity].name} links`}
+                    </button>
+                    <span className="text-[var(--hairline)]" aria-hidden="true">|</span>
+                    <button
+                      type="button"
+                      disabled={batchGenerating}
+                      onClick={() =>
+                        void handleGenerateBatchTickets(['dubai', 'new-york', 'singapore'])
+                      }
+                      className="text-[11px] font-semibold text-[var(--ink)] hover:text-[var(--accent)] hover:underline cursor-pointer disabled:opacity-50"
+                    >
+                      Generate all 9 tickets
+                    </button>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {activeTicketTiers.map((tier) => (
+                    <button
+                      key={`${activePresetCity}-${tier.id}`}
+                      type="button"
+                      onClick={() => handleApplyTicketTier(activePresetCity, tier)}
+                      className="px-3 py-1.5 rounded-[4px] border border-[var(--hairline)] bg-white text-[12px] font-medium text-[var(--ink)] hover:border-[var(--accent)] hover:text-[var(--accent-deep)] transition-colors cursor-pointer"
+                    >
+                      {tier.name} (${tier.price.toLocaleString()})
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Sponsorship & event presets */}
               <div className="flex flex-wrap items-center gap-2">
-                <span className="label-kicker text-[var(--ink-soft)] mr-1">Presets:</span>
+                <span className="label-kicker text-[var(--ink-soft)] mr-1">Other presets:</span>
                 {PRESET_TEMPLATES.map((tpl) => (
                   <button
                     key={tpl.id}
@@ -783,9 +1134,21 @@ export function PaymentLinks() {
                 </p>
               )}
 
-              <Button variant="primary" size="lg" type="submit" className="w-full sm:w-auto">
+              <Button
+                variant="primary"
+                size="lg"
+                type="submit"
+                disabled={creatingLink || batchGenerating}
+                className="w-full sm:w-auto disabled:opacity-50"
+              >
                 <Link2 className="w-4 h-4" aria-hidden="true" />
-                <span>Generate payment link</span>
+                <span>
+                  {creatingLink
+                    ? 'Creating link…'
+                    : linkMode === 'paymento'
+                      ? 'Create Paymento link'
+                      : 'Generate payment link'}
+                </span>
               </Button>
             </form>
           </div>
@@ -843,22 +1206,52 @@ export function PaymentLinks() {
                   </Button>
                   <a
                     href={generatedLink.url}
+                    target={extractPaymentoToken(generatedLink.url) ? '_blank' : undefined}
+                    rel={extractPaymentoToken(generatedLink.url) ? 'noopener noreferrer' : undefined}
                     className="inline-flex items-center justify-center gap-2 px-5 h-[42px] rounded-full border border-[var(--hairline)] text-[13px] font-medium text-[var(--ink)] hover:border-[var(--ink)] transition-colors whitespace-nowrap"
                   >
-                    <span>Open page</span>
+                    <span>{extractPaymentoToken(generatedLink.url) ? 'Open Paymento' : 'Open page'}</span>
                     <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </a>
                 </div>
 
-                <p className="text-[12px] text-[var(--ink-soft)]">
-                  Default: {generatedLink.asset} on {NETWORK_META[generatedLink.networkId].name}
-                  {' · '}Receiving wallet:{' '}
-                  <span className="font-mono text-[var(--ink)]">
-                    {shortenAddress(
-                      generatedLink.wallets[NETWORK_META[generatedLink.networkId].family] || ''
-                    )}
-                  </span>
-                </p>
+                {extractPaymentoToken(generatedLink.url) ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <span className="text-[12px] text-[var(--ink-soft)]">
+                      Paymento Hosted Checkout
+                    </span>
+                    <button
+                      type="button"
+                      disabled={verifyingRef === generatedLink.ref}
+                      onClick={() => void handleVerifyPaymentoLink(generatedLink)}
+                      className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--accent)] hover:underline cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 ${verifyingRef === generatedLink.ref ? 'animate-spin' : ''}`}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {verifyingRef === generatedLink.ref ? 'Verifying…' : 'Verify with Paymento'}
+                      </span>
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-[12px] text-[var(--ink-soft)]">
+                    Default: {generatedLink.asset} on {NETWORK_META[generatedLink.networkId].name}
+                    {' · '}Receiving wallet:{' '}
+                    <span className="font-mono text-[var(--ink)]">
+                      {shortenAddress(
+                        generatedLink.wallets[NETWORK_META[generatedLink.networkId].family] || ''
+                      )}
+                    </span>
+                  </p>
+                )}
+
+                {verifyFeedback && (
+                  <p role="status" className="text-[12px] font-medium text-[var(--ink)] bg-[#f8faff] border border-[var(--hairline)] rounded-[6px] px-3 py-2">
+                    {verifyFeedback}
+                  </p>
+                )}
               </div>
             ) : (
               <div className="rounded-[8px] border border-dashed border-[var(--hairline)] bg-[#f8faff] p-8 space-y-4">
@@ -946,7 +1339,9 @@ export function PaymentLinks() {
                         ${item.amountUsd.toLocaleString()}
                       </td>
                       <td className="py-3.5 px-4 text-[var(--ink-soft)] whitespace-nowrap">
-                        {item.paidAsset || item.asset} · {net.shortName}
+                        {extractPaymentoToken(item.url)
+                          ? 'Paymento Gateway'
+                          : `${item.paidAsset || item.asset} · ${net.shortName}`}
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         {item.status === 'paid' ? (
@@ -954,20 +1349,36 @@ export function PaymentLinks() {
                             Paid
                           </span>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => void handleMarkPaid(item)}
-                            title="Click to confirm and mark paid"
-                            className={`inline-flex items-center px-2.5 py-1 rounded-[4px] border text-[11px] font-semibold uppercase tracking-[0.06em] cursor-pointer ${
-                              item.status === 'submitted'
-                                ? 'bg-[#fffbeb] text-[#92400e] border-[#fde68a] hover:bg-[#fef3c7]'
-                                : 'bg-[#f4f7fc] text-[var(--accent-deep)] border-[#c9d8f5] hover:border-[var(--accent)]'
-                            }`}
-                          >
-                            {item.status === 'submitted' ? 'Tx submitted · Mark paid' : 'Awaiting · Mark paid'}
-                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => void handleMarkPaid(item)}
+                              title="Click to confirm and mark paid"
+                              className={`inline-flex items-center px-2.5 py-1 rounded-[4px] border text-[11px] font-semibold uppercase tracking-[0.06em] cursor-pointer ${
+                                item.status === 'submitted'
+                                  ? 'bg-[#fffbeb] text-[#92400e] border-[#fde68a] hover:bg-[#fef3c7]'
+                                  : 'bg-[#f4f7fc] text-[var(--accent-deep)] border-[#c9d8f5] hover:border-[var(--accent)]'
+                              }`}
+                            >
+                              {item.status === 'submitted' ? 'Tx submitted · Mark paid' : 'Awaiting · Mark paid'}
+                            </button>
+                            {extractPaymentoToken(item.url) && (
+                              <button
+                                type="button"
+                                disabled={verifyingRef === item.ref}
+                                onClick={() => void handleVerifyPaymentoLink(item)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-[4px] border border-[var(--hairline)] text-[11px] font-medium text-[var(--ink)] hover:border-[var(--accent)] cursor-pointer disabled:opacity-50"
+                              >
+                                <RefreshCw
+                                  className={`w-3 h-3 ${verifyingRef === item.ref ? 'animate-spin' : ''}`}
+                                  aria-hidden="true"
+                                />
+                                <span>Verify</span>
+                              </button>
+                            )}
+                          </div>
                         )}
-                        {item.txHash && (
+                        {item.txHash && !item.txHash.startsWith('paymento:') && (
                           <a
                             href={net.explorerTxUrl(item.txHash)}
                             target="_blank"
@@ -995,6 +1406,8 @@ export function PaymentLinks() {
                           </button>
                           <a
                             href={item.url}
+                            target={extractPaymentoToken(item.url) ? '_blank' : undefined}
+                            rel={extractPaymentoToken(item.url) ? 'noopener noreferrer' : undefined}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[4px] border border-[var(--hairline)] text-[12px] font-medium text-[var(--ink)] hover:border-[var(--ink)]"
                           >
                             <span>Open</span>

@@ -22,6 +22,7 @@ import { Pay } from './pages/Pay';
 import { PaymentLinks } from './pages/PaymentLinks';
 import { ControlRoom } from './pages/ControlRoom';
 import { TicketPass } from './pages/TicketPass';
+import { PaymentoReturn } from './pages/PaymentoReturn';
 import { AuthProvider } from './contexts/AuthContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { recordSiteVisit } from './services/controlRoomService';
@@ -203,6 +204,7 @@ function AppShell() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/pay" element={<Pay />} />
+          <Route path="/paymento/return" element={<PaymentoReturn />} />
           <Route path="/payments" element={<PaymentLinks />} />
           <Route path="/control-room" element={<ControlRoom />} />
           <Route path="/ticket" element={<TicketPass />} />
