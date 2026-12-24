@@ -17,6 +17,7 @@ import {
 import { CITIES, CITY_MAP, CITY_TICKET_TIERS, CitySlug, TicketTier } from '../data';
 import { Section } from '../components/Section';
 import { Button } from '../components/Button';
+import { PayWithCryptoCard } from '../components/PayWithCryptoCard';
 import { useAuth } from '../contexts/AuthContext';
 import {
   createCloudPaymentLink,
@@ -794,32 +795,16 @@ export function PaymentLinks() {
               </div>
 
               {/* Checkout Engine Selector */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button
-                  type="button"
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-stretch">
+                <PayWithCryptoCard
+                  compact
+                  selected={linkMode === 'paymento'}
                   onClick={() => {
                     setLinkMode('paymento');
                     setFormError('');
                   }}
-                  aria-pressed={linkMode === 'paymento'}
-                  className={`text-left p-3.5 rounded-[6px] border transition-colors cursor-pointer ${
-                    linkMode === 'paymento'
-                      ? 'border-[var(--ink)] bg-[#f4f7fc]'
-                      : 'border-[var(--hairline)] bg-[var(--canvas)] hover:border-[#9eb1d1]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[13.5px] font-semibold text-[var(--ink)]">
-                      Paymento Checkout
-                    </span>
-                    <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">
-                      Configured
-                    </span>
-                  </div>
-                  <p className="text-[12px] text-[var(--ink-soft)] mt-1">
-                    Hosted multi-coin crypto invoice at pay.paymento.io with live verification.
-                  </p>
-                </button>
+                  subtitle="Processed by Paymento Commerce."
+                />
 
                 <button
                   type="button"
@@ -828,23 +813,31 @@ export function PaymentLinks() {
                     setFormError('');
                   }}
                   aria-pressed={linkMode === 'direct'}
-                  className={`text-left p-3.5 rounded-[6px] border transition-colors cursor-pointer ${
+                  className={`w-full text-left bg-white rounded-[14px] border-[1.5px] p-4 sm:p-5 transition-all duration-200 cursor-pointer flex flex-col justify-between ${
                     linkMode === 'direct'
-                      ? 'border-[var(--ink)] bg-[#f4f7fc]'
-                      : 'border-[var(--hairline)] bg-[var(--canvas)] hover:border-[#9eb1d1]'
+                      ? 'border-[#2563EB] shadow-[0_1px_3px_rgba(37,99,235,0.10)]'
+                      : 'border-[#D5DCE6] hover:border-[#2563EB]/60'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[13.5px] font-semibold text-[var(--ink)]">
-                      Direct Wallet Link
+                  <div className="flex items-center justify-between gap-2 mb-3.5">
+                    <span className="w-9 h-9 rounded-full bg-[#F1F5F9] flex items-center justify-center text-[#0A0F1F]">
+                      <Wallet className="w-4 h-4" aria-hidden="true" />
                     </span>
-                    <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-soft)]">
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#7B8494]">
                       P2P URL
                     </span>
                   </div>
-                  <p className="text-[12px] text-[var(--ink-soft)] mt-1">
-                    Uses your own EVM, Solana, TRON, or Bitcoin addresses entered above.
-                  </p>
+                  <div>
+                    <div
+                      className="text-[21px] font-semibold uppercase text-[#0A0F1F] tracking-[0.02em] leading-[1.08]"
+                      style={{ fontFamily: "'Barlow Condensed', 'Inter', sans-serif" }}
+                    >
+                      Direct wallet link
+                    </div>
+                    <p className="text-[13.5px] text-[#7B8494] mt-1.5 leading-[1.4]">
+                      Your EVM, Solana, TRON, or BTC wallet.
+                    </p>
+                  </div>
                 </button>
               </div>
 
