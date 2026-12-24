@@ -155,15 +155,17 @@ export function Pay() {
             Payment link not found
           </h1>
           <p className="text-[14px] leading-[1.6] text-[var(--ink-soft)]">
-            This crypto payment link appears incomplete or invalid. Check the full URL you received,
-            or generate a fresh no-KYC payment link from the Payment Links hub.
+            This crypto payment link appears incomplete or invalid. Please check the full URL you
+            received, or book your passes directly from the event tickets page.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <Button variant="primary" size="md" to="/payments">
-              <span>Open Payment Links</span>
-              <ArrowRight className="w-4 h-4" aria-hidden="true" />
-            </Button>
-            <Button variant="secondary" size="md" to="/dubai/tickets">
+            {isOwner && (
+              <Button variant="primary" size="md" to="/payments">
+                <span>Open Payment Links</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </Button>
+            )}
+            <Button variant={isOwner ? 'secondary' : 'primary'} size="md" to="/dubai/tickets">
               <span>Book Passes</span>
             </Button>
           </div>
@@ -491,14 +493,20 @@ export function Pay() {
               No receiving wallet address attached
             </h2>
             <p className="text-[14px] text-[#7f1d1d] leading-[1.6]">
-              This link does not contain a valid receiving wallet address yet. Configure your own
-              wallet address (EVM, Solana, TRON, or Bitcoin) inside Payment Links to generate a
-              payable link.
+              This payment link is not active right now. Please request a fresh checkout link or
+              book passes directly on the tickets page.
             </p>
-            <Button variant="primary" size="md" to="/payments">
-              <span>Configure receiving wallets</span>
-              <ArrowRight className="w-4 h-4" aria-hidden="true" />
-            </Button>
+            {isOwner ? (
+              <Button variant="primary" size="md" to="/payments">
+                <span>Configure receiving wallets</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </Button>
+            ) : (
+              <Button variant="primary" size="md" to="/dubai/tickets">
+                <span>Book Passes</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </Button>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
@@ -948,18 +956,20 @@ export function Pay() {
 
               <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[13px]">
                 <Link
-                  to={payload.citySlug ? `/${payload.citySlug}/tickets` : '/payments'}
+                  to={payload.citySlug ? `/${payload.citySlug}/tickets` : isOwner ? '/payments' : '/dubai/tickets'}
                   className="inline-flex items-center gap-1.5 text-[var(--ink-soft)] hover:text-[var(--ink)]"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{payload.citySlug ? 'Back to tickets' : 'Payment links'}</span>
+                  <span>{payload.citySlug ? 'Back to tickets' : isOwner ? 'Payment links' : 'Back to tickets'}</span>
                 </Link>
-                <Link
-                  to="/payments"
-                  className="text-[var(--accent)] hover:text-[var(--accent-deep)] font-medium"
-                >
-                  Create another link
-                </Link>
+                {isOwner && (
+                  <Link
+                    to="/payments"
+                    className="text-[var(--accent)] hover:text-[var(--accent-deep)] font-medium"
+                  >
+                    Create another link
+                  </Link>
+                )}
               </div>
             </aside>
           </div>

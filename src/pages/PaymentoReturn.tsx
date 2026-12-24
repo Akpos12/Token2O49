@@ -19,8 +19,10 @@ import {
 } from '../services/paymentoService';
 import { submitPaymentProof } from '../services/controlRoomService';
 import { updateSavedPaymentLinkStatus } from '../utils/cryptoPayments';
+import { useAuth } from '../contexts/AuthContext';
 
 export function PaymentoReturn() {
+  const { isOwner } = useAuth();
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token') || '';
   const orderIdParam = searchParams.get('orderId') || '';
@@ -168,9 +170,11 @@ export function PaymentoReturn() {
                 <span>Return to event hub</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Button>
-              <Button variant="secondary" size="md" to="/payments">
-                <span>Payment Links</span>
-              </Button>
+              {isOwner && (
+                <Button variant="secondary" size="md" to="/payments">
+                  <span>Payment Links</span>
+                </Button>
+              )}
             </div>
           </div>
         ) : (

@@ -8,6 +8,8 @@ import {
   Copy,
   ExternalLink,
   Link2,
+  Lock,
+  LogIn,
   LogOut,
   RefreshCw,
   ShieldCheck,
@@ -117,7 +119,7 @@ const PRESET_TEMPLATES: {
 
 export function PaymentLinks() {
   const [searchParams] = useSearchParams();
-  const { user, isOwner, authReady, authError, signOut } = useAuth();
+  const { user, isOwner, authReady, signingIn, authError, signInWithGoogle, signOut } = useAuth();
 
   const [wallets, setWallets] = useState<MerchantWallets>(() => loadMerchantWallets());
   const [walletErrors, setWalletErrors] = useState<Partial<Record<WalletFamily, string>>>({});
@@ -597,6 +599,62 @@ export function PaymentLinks() {
   const totalCollectedUsd = links
     .filter((l) => l.status === 'paid')
     .reduce((sum, l) => sum + l.amountUsd, 0);
+
+  if (!authReady) {
+    return (
+      <Section dotted className="min-h-[65vh]">
+        <div className="max-w-[520px] mx-auto rounded-[8px] border border-[var(--hairline)] p-8 text-center">
+          <p className="text-[14px] text-[var(--ink-soft)]">Verifying owner access…</p>
+        </div>
+      </Section>
+    );
+  }
+
+  if (!user || !isOwner) {
+    return (
+      <Section dotted className="min-h-[65vh]">
+        <div className="max-w-[500px] mx-auto rounded-[8px] border border-[var(--hairline)] bg-[var(--canvas)] p-8 sm:p-10 text-center space-y-5">
+          <div className="w-12 h-12 rounded-full bg-[var(--frame)] text-[var(--accent-light)] flex items-center justify-center mx-auto">
+            <Lock className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <div className="space-y-2">
+            <p className="label-kicker text-[var(--accent)]">Restricted Area</p>
+            <h1 tabIndex={-1} className="text-[28px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
+              Payment Links
+            </h1>
+            <p className="text-[14px] text-[var(--ink-soft)] leading-[1.6]">
+              This private area is restricted to the authorized site owner to manage receiving
+              wallets and generate crypto payment links.
+            </p>
+          </div>
+
+          {authError && (
+            <p role="alert" className="text-[13px] text-[#b91c1c] bg-[#fef2f2] border border-[#fecaca] rounded-[6px] px-4 py-2.5">
+              {authError}
+            </p>
+          )}
+
+          <div className="pt-1">
+            <Button
+              variant="primary"
+              size="lg"
+              type="button"
+              disabled={signingIn}
+              onClick={() => void signInWithGoogle()}
+              className="w-full"
+            >
+              <LogIn className="w-4 h-4" aria-hidden="true" />
+              <span>{signingIn ? 'Checking authorization…' : 'Sign in as Owner'}</span>
+            </Button>
+          </div>
+
+          <p className="text-[12px] text-[var(--ink-soft)]">
+            All other accounts are automatically blocked at both sign-in and database level.
+          </p>
+        </div>
+      </Section>
+    );
+  }
 
   return (
     <div className="bg-[var(--canvas)] text-[var(--ink)]">

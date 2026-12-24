@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowRight, Lock, Menu, X } from 'lucide-react';
+import { ArrowRight, Menu, X } from 'lucide-react';
 import { CITIES, CITY_MAP, CitySlug } from '../data';
 import { SmartImage } from './SmartImage';
-import { useAuth } from '../contexts/AuthContext';
 
 interface HeaderProps {
   activeCity: CitySlug;
@@ -14,7 +13,6 @@ export function Header({ activeCity, ticketCount }: HeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
   const city = CITY_MAP[activeCity];
-  const { isOwner } = useAuth();
 
   useEffect(() => {
     setMenuOpen(false);
@@ -34,7 +32,6 @@ export function Header({ activeCity, ticketCount }: HeaderProps) {
     { label: 'Speakers', to: `/${activeCity}/speakers` },
     { label: 'Agenda', to: `/${activeCity}/agenda` },
     { label: 'Partners', to: `/${activeCity}/partners` },
-    { label: 'Payment Links', to: '/payments' },
   ];
 
   const isActive = (to: string) => location.pathname === to;
@@ -86,17 +83,8 @@ export function Header({ activeCity, ticketCount }: HeaderProps) {
             })}
           </nav>
 
-          {/* Zone 3: Control Room link (owner only when signed in) + Primary Action (Desktop) + Hamburger (Mobile) */}
+          {/* Zone 3: Primary Action (Desktop) + Hamburger (Mobile) */}
           <div className="flex items-center gap-3 shrink-0">
-            {isOwner && (
-              <Link
-                to="/control-room"
-                className="hidden lg:inline-flex items-center gap-1.5 px-3.5 h-[42px] rounded-full border border-[var(--hairline-dark)] bg-[var(--frame-raised)] text-[12px] font-medium text-white/85 hover:text-white hover:border-white/40 transition-colors duration-200 whitespace-nowrap"
-              >
-                <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>Control Room</span>
-              </Link>
-            )}
 
             <Link
               to={`/${activeCity}/tickets`}
@@ -166,16 +154,6 @@ export function Header({ activeCity, ticketCount }: HeaderProps) {
                   </Link>
                 ))}
               </div>
-
-              {isOwner && (
-                <Link
-                  to="/control-room"
-                  className="h-[44px] px-5 rounded-full border border-[var(--hairline-dark)] bg-[var(--frame-raised)] text-white text-[13px] font-medium inline-flex items-center justify-center gap-2"
-                >
-                  <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Control Room</span>
-                </Link>
-              )}
 
               <Link
                 to={`/${activeCity}/tickets`}
