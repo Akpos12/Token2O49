@@ -897,77 +897,144 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
                   {tiers.map((tier) => {
                     const qty = cityCart[tier.id] || 0;
                     const selected = qty > 0;
+                    const isVip = tier.id === 'special-access';
+                    const bannerText = isVip
+                      ? 'LIMITED AVAILABILITY'
+                      : tier.id === 'super-early-bird'
+                        ? 'FULL CONFERENCE ACCESS'
+                        : tier.label.toUpperCase();
+
                     return (
                       <div
                         key={tier.id}
-                        className={`rounded-[8px] border p-6 transition-colors duration-200 bg-[var(--canvas)] ${
-                          selected ? 'border-[var(--ink)]' : 'border-[var(--hairline)] hover:border-[#b3c2dd]'
+                        className={`rounded-[14px] overflow-hidden transition-all duration-200 shadow-[0_8px_24px_rgba(10,15,31,0.08)] ${
+                          selected
+                            ? isVip
+                              ? 'ring-2 ring-[#C4936E] ring-offset-2 ring-offset-white'
+                              : 'ring-2 ring-[#3B82F6] ring-offset-2 ring-offset-white'
+                            : ''
                         }`}
                       >
-                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-[12px] text-[var(--ink-soft)] mb-2">
-                              <span className="font-semibold text-[var(--accent)]">{tier.label}</span>
-                              <span aria-hidden="true">·</span>
-                              <span>{tier.availability}</span>
-                            </div>
+                        {/* Colored top banner strip */}
+                        <div
+                          className={`px-5 py-2 text-center text-[11.5px] sm:text-[12px] font-bold uppercase tracking-[0.07em] text-[#0A0F1F] ${
+                            isVip ? 'bg-[#C4936E]' : 'bg-[#A4CEFF]'
+                          }`}
+                        >
+                          {bannerText}
+                        </div>
 
-                            <h2 className="text-[22px] font-semibold text-[var(--ink)] tracking-[-0.015em]">
+                        {/* Dark body */}
+                        <div
+                          className={`p-6 sm:p-7 flex flex-col gap-5 ${
+                            isVip
+                              ? 'bg-gradient-to-b from-[#131210] via-[#161310] to-[#211912]'
+                              : 'bg-gradient-to-b from-[#142661] to-[#0C1842]'
+                          }`}
+                        >
+                          {/* Header row: Title + USD price */}
+                          <div className="flex items-start justify-between gap-4">
+                            <h2 className="text-[26px] sm:text-[32px] font-extrabold uppercase tracking-[-0.015em] leading-[1.02] text-white max-w-[14ch]">
                               {tier.name}
                             </h2>
-                            <p className="mt-2 text-[14px] text-[var(--ink-soft)] leading-[1.6] max-w-[54ch]">
-                              {tier.description}
-                            </p>
 
-                            <ul className="mt-4 space-y-1.5">
-                              {tier.perks.map((perk) => (
-                                <li key={perk} className="flex items-start gap-2.5 text-[13px] text-[var(--ink)]">
-                                  <Check className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" aria-hidden="true" />
-                                  <span>{perk}</span>
-                                </li>
-                              ))}
-                            </ul>
+                            <div className="text-right shrink-0">
+                              <div className="text-[22px] sm:text-[26px] font-extrabold uppercase tracking-[-0.01em] text-white tabular-nums leading-none whitespace-nowrap">
+                                USD ${tier.price.toLocaleString()}
+                              </div>
+                              {tier.originalPrice && (
+                                <div
+                                  className={`text-[12.5px] line-through tabular-nums mt-1.5 ${
+                                    isVip ? 'text-[#C99B79]/60' : 'text-white/55'
+                                  }`}
+                                >
+                                  USD ${tier.originalPrice.toLocaleString()}
+                                </div>
+                              )}
+                            </div>
                           </div>
 
-                          <div className="flex sm:flex-col items-center sm:items-end justify-between gap-4 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-[var(--hairline)]">
-                            <div className="sm:text-right">
-                              <div className="flex items-baseline gap-2 sm:justify-end">
-                                <span className="text-[28px] font-semibold text-[var(--ink)] tabular-nums leading-none">
-                                  ${tier.price.toLocaleString()}
-                                </span>
-                                {tier.originalPrice && (
-                                  <span className="text-[14px] text-[var(--ink-soft)] line-through tabular-nums">
-                                    ${tier.originalPrice.toLocaleString()}
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-[11px] text-[var(--ink-soft)] mt-1">USD · excl. local tax</p>
-                            </div>
+                          {/* Description */}
+                          <p
+                            className={`text-[13.5px] leading-[1.55] max-w-[56ch] -mt-1 ${
+                              isVip ? 'text-[#C99B79]/80' : 'text-white/75'
+                            }`}
+                          >
+                            {tier.description}
+                          </p>
 
-                            <div className="flex items-center border border-[var(--hairline)] rounded-[6px] bg-[var(--canvas)]">
-                              <button
-                                type="button"
-                                onClick={() => onUpdateCart(city.slug, tier.id, -1)}
-                                disabled={qty === 0}
-                                aria-label={`Remove one ${tier.name}`}
-                                className="w-10 h-10 flex items-center justify-center text-[var(--ink)] disabled:opacity-30 hover:bg-[rgba(10,15,31,0.04)] transition-colors duration-200 cursor-pointer disabled:cursor-not-allowed"
+                          {/* Perks list */}
+                          <ul className="space-y-2">
+                            {tier.perks.map((perk) => (
+                              <li
+                                key={perk}
+                                className={`text-[14.5px] leading-[1.45] font-medium ${
+                                  isVip ? 'text-[#CFA07C]' : 'text-white/95'
+                                }`}
                               >
-                                <Minus className="w-3.5 h-3.5" />
-                              </button>
-                              <span
-                                className="w-10 text-center text-[14px] font-semibold text-[var(--ink)] tabular-nums"
-                                aria-label={`${qty} ${tier.name} selected`}
+                                {perk}
+                              </li>
+                            ))}
+                          </ul>
+
+                          {/* Bottom row: availability / label + quantity stepper */}
+                          <div className="pt-2 flex flex-wrap items-center justify-between gap-4 border-t border-white/10">
+                            <span
+                              className={`text-[12px] font-bold uppercase tracking-[0.06em] ${
+                                isVip
+                                  ? 'text-[#CFA07C] underline underline-offset-4 decoration-[#CFA07C]/70'
+                                  : 'text-[#A4CEFF]'
+                              }`}
+                            >
+                              {tier.availability}
+                            </span>
+
+                            <div className="flex items-center gap-3">
+                              <div
+                                className={`flex items-center rounded-[6px] border ${
+                                  isVip
+                                    ? 'border-[#C4936E]/45 bg-[#C4936E]/10'
+                                    : 'border-white/25 bg-white/10'
+                                }`}
                               >
-                                {qty}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => onUpdateCart(city.slug, tier.id, 1)}
-                                aria-label={`Add one ${tier.name}`}
-                                className="w-10 h-10 flex items-center justify-center text-[var(--ink)] hover:bg-[rgba(10,15,31,0.04)] transition-colors duration-200 cursor-pointer"
-                              >
-                                <Plus className="w-3.5 h-3.5" />
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onUpdateCart(city.slug, tier.id, -1)}
+                                  disabled={qty === 0}
+                                  aria-label={`Remove one ${tier.name}`}
+                                  className={`w-9 h-9 flex items-center justify-center disabled:opacity-30 transition-colors duration-200 cursor-pointer disabled:cursor-not-allowed ${
+                                    isVip
+                                      ? 'text-[#F3DFCE] hover:bg-[#C4936E]/20'
+                                      : 'text-white hover:bg-white/15'
+                                  }`}
+                                >
+                                  <Minus className="w-3.5 h-3.5" />
+                                </button>
+                                <span
+                                  className="w-9 text-center text-[14px] font-bold text-white tabular-nums"
+                                  aria-label={`${qty} ${tier.name} selected`}
+                                >
+                                  {qty}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => onUpdateCart(city.slug, tier.id, 1)}
+                                  aria-label={`Add one ${tier.name}`}
+                                  className={`w-9 h-9 flex items-center justify-center transition-colors duration-200 cursor-pointer ${
+                                    isVip
+                                      ? 'text-[#F3DFCE] hover:bg-[#C4936E]/20'
+                                      : 'text-white hover:bg-white/15'
+                                  }`}
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                              <ArrowRight
+                                className={`w-5 h-5 hidden sm:block ${
+                                  isVip ? 'text-[#CFA07C]' : 'text-white/85'
+                                }`}
+                                aria-hidden="true"
+                              />
                             </div>
                           </div>
                         </div>
@@ -976,24 +1043,32 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
                   })}
 
                   {/* Promo code row */}
-                  <div className="rounded-[8px] border border-[var(--hairline)] p-5 bg-[var(--canvas)]">
-                    <form onSubmit={handleApplyPromo} noValidate className="flex flex-col sm:flex-row sm:items-end gap-3">
-                      <div className="flex-1 min-w-0">
-                        <label htmlFor="promo-code-input" className="block label-kicker text-[var(--ink-soft)] mb-2">
-                          Promo or partner code (try TOKEN10)
-                        </label>
-                        <input
-                          id="promo-code-input"
-                          type="text"
-                          value={promoInput}
-                          onChange={(e) => setPromoInput(e.target.value)}
-                          placeholder="Enter code"
-                          className="w-full px-3.5 py-2.5 rounded-[6px] border border-[var(--hairline)] focus:border-[var(--focus)] text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-soft)]/70 uppercase"
-                        />
-                      </div>
-                      <Button variant="secondary" size="md" type="submit" className="shrink-0">
-                        Apply code
-                      </Button>
+                  <div className="pt-2">
+                    <form
+                      onSubmit={handleApplyPromo}
+                      noValidate
+                      className="flex flex-col sm:flex-row sm:items-center gap-3"
+                    >
+                      <label
+                        htmlFor="promo-code-input"
+                        className="text-[14px] sm:text-[15px] font-extrabold uppercase tracking-[0.02em] text-[#4A5568] whitespace-nowrap shrink-0"
+                      >
+                        Promo Code
+                      </label>
+                      <input
+                        id="promo-code-input"
+                        type="text"
+                        value={promoInput}
+                        onChange={(e) => setPromoInput(e.target.value)}
+                        placeholder="ENTER PROMO"
+                        className="flex-1 min-w-0 h-[44px] px-4 rounded-[6px] border border-[#CBD5E1] bg-white focus:border-[var(--focus)] text-[14px] font-medium text-[#0A0F1F] placeholder:text-[#94A3B8] text-center sm:text-left uppercase tracking-[0.04em]"
+                      />
+                      <button
+                        type="submit"
+                        className="h-[44px] px-6 rounded-[6px] border border-[#E2E8F0] bg-white hover:border-[#0A0F1F] text-[#0A0F1F] text-[13px] font-bold uppercase tracking-[0.05em] transition-colors cursor-pointer shrink-0"
+                      >
+                        Apply
+                      </button>
                     </form>
                     {promoFeedback && (
                       <p
