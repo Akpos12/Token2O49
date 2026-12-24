@@ -59,19 +59,15 @@ function MetaMaskBadge() {
   );
 }
 
-function PaymentoBadge() {
+function MoonPayBadge() {
   return (
     <span
       className="w-9 h-9 rounded-full bg-[#7D00FF] flex items-center justify-center shrink-0"
-      aria-hidden="true"
+      aria-label="MoonPay"
     >
-      <svg viewBox="0 0 36 36" className="w-[22px] h-[22px]" fill="none">
-        {/* Stylized Paymento geometric P mark */}
-        <path
-          d="M11 26V11.5C11 10.67 11.67 10 12.5 10H19.2C23.15 10 26 12.62 26 16.25C26 19.88 23.15 22.5 19.2 22.5H15.2V26C15.2 26.83 14.53 27.5 13.7 27.5H12.5C11.67 27.5 11 26.83 11 26ZM15.2 14V18.5H19C20.68 18.5 21.8 17.6 21.8 16.25C21.8 14.9 20.68 14 19 14H15.2Z"
-          fill="#FFFFFF"
-        />
-        <circle cx="24.5" cy="9.5" r="2.75" fill="#FFFFFF" />
+      <svg viewBox="0 0 36 36" className="w-9 h-9" fill="none" aria-hidden="true">
+        <circle cx="15.4" cy="20.4" r="6.4" fill="#FFFFFF" />
+        <circle cx="24" cy="11.6" r="2.8" fill="#FFFFFF" />
       </svg>
     </span>
   );
@@ -113,9 +109,9 @@ export function PayWithCryptoCard({
   const content = (
     <>
       <div className={`flex items-center gap-2.5 ${compact ? 'mb-3.5' : 'mb-5'}`}>
-        <MetaMaskBadge />
-        <PaymentoBadge />
+        <MoonPayBadge />
         <PhantomBadge />
+        <MetaMaskBadge />
       </div>
       <div
         className={`font-semibold uppercase text-[#0A0F1F] tracking-[0.02em] leading-[1.08] ${
