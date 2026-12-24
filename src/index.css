@@ -934,7 +934,7 @@ body.theme-event-body {
   position: relative;
   z-index: 2;
   width: 100%;
-  max-width: 44rem;
+  max-width: 34rem;
   background: #ffffff;
   color: var(--_primitives---colors--dark-blue);
   border-radius: 16px;
@@ -959,14 +959,8 @@ body.theme-event-body {
 
 .tickets-modal_grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr;
   gap: 1rem;
-}
-
-@media (max-width: 640px) {
-  .tickets-modal_grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 .tickets-modal_payment-card {

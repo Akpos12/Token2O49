@@ -1173,11 +1173,11 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
                       />
                       <span className="text-[13px] text-[var(--ink-soft)] leading-[1.5]">
                         I agree to the TOKEN2049{' '}
-                        <Link to="/terms" className="underline text-[var(--ink)] hover:text-[var(--accent)]">
+                        <Link to="/terms-conditions" className="underline text-[var(--ink)] hover:text-[var(--accent)]">
                           Terms and Conditions
                         </Link>{' '}
                         and{' '}
-                        <Link to="/privacy" className="underline text-[var(--ink)] hover:text-[var(--accent)]">
+                        <Link to="/privacy-policy" className="underline text-[var(--ink)] hover:text-[var(--accent)]">
                           Privacy Policy
                         </Link>
                         .

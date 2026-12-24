@@ -1,52 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 interface EventTicketsModalProps {
   subtitle?: string;
-  usdCheckoutUrl: string;
-  cryptoCheckoutUrl: string;
-}
-
-function VisaLogo() {
-  return (
-    <svg width="35" height="24" viewBox="0 0 35 24" fill="none" aria-label="Visa">
-      <rect x="0.5" y="0.5" width="34" height="23" rx="3.5" fill="#FFFFFF" stroke="#D8E1F0" />
-      <path
-        d="M14.3 15.8L15.8 8.2H18.1L16.6 15.8H14.3ZM23.4 8.4C22.9 8.2 22.2 8 21.3 8C19 8 17.4 9.2 17.4 10.9C17.4 12.1 18.5 12.8 19.4 13.3C20.3 13.7 20.6 14 20.6 14.4C20.6 15 19.8 15.2 19.1 15.2C18.1 15.2 17.6 15.1 16.8 14.7L16.5 14.6L16.1 16.8C16.7 17.1 17.7 17.3 18.8 17.3C21.2 17.3 22.8 16.1 22.8 14.3C22.8 13.3 22.2 12.5 20.8 11.9C20 11.5 19.5 11.2 19.5 10.7C19.5 10.3 20 9.9 21 9.9C21.8 9.9 22.4 10.1 22.9 10.3L23.1 10.4L23.4 8.4ZM27.6 8.2H25.8C25.2 8.2 24.8 8.4 24.6 8.9L21.3 15.8H23.7L24.2 14.5H27.1L27.4 15.8H29.5L27.6 8.2ZM24.9 12.7C25.1 12.2 25.8 10.3 25.8 10.3C25.8 10.3 26 9.8 26.1 9.5L26.3 10.2C26.3 10.2 26.7 12.2 26.8 12.7H24.9ZM12.3 8.2L10 13.4L9.8 12.2C9.4 10.8 8 9.3 6.5 8.6L8.6 15.8H11L14.7 8.2H12.3Z"
-        fill="#1A1F71"
-      />
-      <path d="M8.1 8.2H4.3L4.3 8.4C7.2 9.1 9.1 10.9 9.8 12.2L9 8.9C8.9 8.4 8.5 8.2 8.1 8.2Z" fill="#F9A51A" />
-    </svg>
-  );
-}
-
-function AmexLogo() {
-  return (
-    <svg width="35" height="24" viewBox="0 0 35 24" fill="none" aria-label="American Express">
-      <rect width="35" height="24" rx="4" fill="#2E77BC" />
-      <text
-        x="17.5"
-        y="15"
-        textAnchor="middle"
-        fill="#FFFFFF"
-        fontSize="8.5"
-        fontWeight="800"
-        fontFamily="system-ui, -apple-system, sans-serif"
-        letterSpacing="0.04em"
-      >
-        AMEX
-      </text>
-    </svg>
-  );
-}
-
-function MaestroLogo() {
-  return (
-    <svg width="35" height="24" viewBox="0 0 35 24" fill="none" aria-label="Maestro">
-      <rect x="0.5" y="0.5" width="34" height="23" rx="3.5" fill="#FFFFFF" stroke="#D8E1F0" />
-      <circle cx="14" cy="12" r="6.5" fill="#EB001B" />
-      <circle cx="21" cy="12" r="6.5" fill="#0099DF" fillOpacity="0.88" />
-    </svg>
-  );
+  checkoutPath: string;
 }
 
 function MetaMaskIcon() {
@@ -98,12 +55,21 @@ function PhantomIcon() {
 
 export function EventTicketsModal({
   subtitle = 'Super Early Bird tickets now available for a limited time',
-  usdCheckoutUrl,
-  cryptoCheckoutUrl,
+  checkoutPath,
 }: EventTicketsModalProps) {
   const [rendered, setRendered] = useState(false);
   const [visible, setVisible] = useState(false);
   const closeTimerRef = useRef<number | null>(null);
+
+  const closeImmediately = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setVisible(false);
+    setRendered(false);
+    document.body.classList.remove('overflow-hidden');
+  }, []);
 
   useEffect(() => {
     const openModal = () => {
@@ -184,34 +150,19 @@ export function EventTicketsModal({
         <p className="text-size-regular text-color-cyan-blue">{subtitle}</p>
         <div className="tickets-modal_divider" />
         <div className="tickets-modal_grid">
-          <a
-            href={usdCheckoutUrl}
-            target="_blank"
-            rel="noreferrer"
+          <Link
+            to={checkoutPath}
             className="tickets-modal_payment-card"
+            onClick={closeImmediately}
           >
             <div className="tickets-modal_payment-logos">
-              <VisaLogo />
-              <AmexLogo />
-              <MaestroLogo />
-            </div>
-            <h6 className="tickets-modal_payment-title">pay with usd</h6>
-            <p className="tickets-modal_payment-body">Pay with your preferred credit card.</p>
-          </a>
-          <a
-            href={cryptoCheckoutUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="tickets-modal_payment-card"
-          >
-            <div className="tickets-modal_payment-logos">
-              <MetaMaskIcon />
               <MoonPayIcon />
               <PhantomIcon />
+              <MetaMaskIcon />
             </div>
             <h6 className="tickets-modal_payment-title">Pay with Crypto</h6>
-            <p className="tickets-modal_payment-body">Processed by MoonPay Commerce.</p>
-          </a>
+            <p className="tickets-modal_payment-body">Processed by Paymento Commerce.</p>
+          </Link>
         </div>
         <button
           type="button"

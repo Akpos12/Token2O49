@@ -41,8 +41,7 @@ interface EventPageConfig {
   };
   navbar: EventNavbarConfig;
   modalSubtitle: string;
-  usdCheckoutUrl: string;
-  cryptoCheckoutUrl: string;
+  checkoutPath: string;
   hero: {
     badge: string;
     title: string;
@@ -182,8 +181,7 @@ const EVENT_PAGE_CONFIGS: Record<CitySlug, EventPageConfig> = {
       weekUrl: 'https://week.token2049.com/',
     },
     modalSubtitle: 'Super Early Bird tickets now available for a limited time',
-    usdCheckoutUrl: 'https://checkout.token2049.com/events/dubai',
-    cryptoCheckoutUrl: 'https://crypto.token2049.com/events/dubai',
+    checkoutPath: '/dubai/tickets',
     hero: {
       badge: 'Super Early Bird Tickets Live',
       title: 'THE PREMIER CRYPTO EVENT',
@@ -391,8 +389,7 @@ const EVENT_PAGE_CONFIGS: Record<CitySlug, EventPageConfig> = {
       weekUrl: 'https://week.token2049.com/',
     },
     modalSubtitle: 'Super Early Bird tickets now available for a limited time',
-    usdCheckoutUrl: 'https://checkout.token2049.com/events/new-york',
-    cryptoCheckoutUrl: 'https://crypto.token2049.com/events/new-york',
+    checkoutPath: '/new-york/tickets',
     hero: {
       badge: 'Super Early Bird Tickets Live',
       title: 'THE GLOBAL CRYPTO GATHERING',
@@ -548,8 +545,7 @@ const EVENT_PAGE_CONFIGS: Record<CitySlug, EventPageConfig> = {
       weekUrl: 'https://week.token2049.com/',
     },
     modalSubtitle: 'Super Early Bird tickets now available for a limited time',
-    usdCheckoutUrl: 'https://checkout.token2049.com/events/singapore',
-    cryptoCheckoutUrl: 'https://crypto.token2049.com/events/singapore',
+    checkoutPath: '/singapore/tickets',
     hero: {
       badge: 'Super Early Bird Tickets Live',
       title: "THE WORLD'S LARGEST CRYPTO EVENT",
@@ -838,8 +834,7 @@ export function DubaiPage({ slug = 'dubai' }: { slug?: CitySlug }) {
       {/* 2. Tickets Modal (hidden until .get-tickets click) */}
       <EventTicketsModal
         subtitle={config.modalSubtitle}
-        usdCheckoutUrl={config.usdCheckoutUrl}
-        cryptoCheckoutUrl={config.cryptoCheckoutUrl}
+        checkoutPath={config.checkoutPath}
       />
 
       <main id="main-content">
