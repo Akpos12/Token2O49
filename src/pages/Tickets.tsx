@@ -144,7 +144,7 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
   const [confirmedBooking, setConfirmedBooking] = useState<SavedBooking | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  // Sync saved wallets & default stablecoin preference when signed in
+  // Sync saved wallets & default stablecoin preference when signed in as owner
   useEffect(() => {
     if (!authReady || !user || !isOwner) return;
     let active = true;
@@ -816,17 +816,19 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
                 </span>
               </div>
               <p className="text-[12px] text-[var(--ink-soft)] pt-1">
-                Settlement method: <span className="text-[var(--ink)] font-medium">{confirmedBooking.paymentMethod}</span>.
-                Direct wallet-to-wallet settlement — zero KYC and no intermediary custody.
+                Payment method: <span className="text-[var(--ink)] font-medium">{confirmedBooking.paymentMethod}</span>.
+                Processed securely via Paymento Commerce.
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
-              <Button variant="primary" size="md" to="/payments">
-                <Link2 className="w-4 h-4" aria-hidden="true" />
-                <span>Manage all payment links</span>
-              </Button>
-              <Button variant="secondary" size="md" to={`/${city.slug}`}>
+              {isOwner && (
+                <Button variant="primary" size="md" to="/payments">
+                  <Link2 className="w-4 h-4" aria-hidden="true" />
+                  <span>Manage all payment links</span>
+                </Button>
+              )}
+              <Button variant={isOwner ? 'secondary' : 'primary'} size="md" to={`/${city.slug}`}>
                 <span>Back to {city.name}</span>
               </Button>
               <button
@@ -868,21 +870,6 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
               }}
               subtitle="Processed by Paymento Commerce."
             />
-
-            <div className="text-center pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setCheckoutProvider('direct');
-                  if (errors.submit) setErrors((p) => ({ ...p, submit: '' }));
-                  setStep('select');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                className="text-[13px] font-medium text-[var(--ink-soft)] hover:text-[var(--accent)] underline underline-offset-4 transition-colors cursor-pointer"
-              >
-                Or continue with a direct wallet link
-              </button>
-            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
@@ -1146,17 +1133,17 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
                   </div>
 
                   {/* Crypto Payment */}
-                  <div className="rounded-[8px] border border-[var(--hairline)] p-6 space-y-5 bg-[var(--canvas)]">
+                  <div className="rounded-[8px] border border-[var(--hairline)] p-6 space-y-4 bg-[var(--canvas)]">
                     <div className="flex items-start justify-between gap-4">
                       <div>
                         <p className="label-kicker text-[var(--accent)] mb-1">
-                          Crypto Checkout · Zero KYC
+                          Payment Method
                         </p>
                         <h2 className="text-[20px] font-semibold text-[var(--ink)]">
-                          Choose Crypto Checkout Method
+                          Pay with Crypto
                         </h2>
                         <p className="text-[13px] text-[var(--ink-soft)] mt-1">
-                          Pay securely with Paymento hosted crypto checkout or generate a direct wallet-to-wallet link.
+                          Processed securely by Paymento Commerce. No receiving wallet address is needed — you’ll get a payment link and QR code on the next step.
                         </p>
                       </div>
                       <div className="w-10 h-10 rounded-[6px] border border-[var(--hairline)] bg-[#f4f7fc] flex items-center justify-center text-[var(--ink)] shrink-0">
@@ -1164,167 +1151,15 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-stretch">
-                      <PayWithCryptoCard
-                        selected={checkoutProvider === 'paymento'}
-                        onClick={() => {
-                          setCheckoutProvider('paymento');
-                          if (errors.wallet || errors.submit) {
-                            setErrors((p) => ({ ...p, wallet: '', submit: '' }));
-                          }
-                        }}
-                        subtitle="Processed by Paymento Commerce."
-                      />
+                    <PayWithCryptoCard
+                      selected
+                      compact
+                      subtitle="Processed by Paymento Commerce."
+                    />
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCheckoutProvider('direct');
-                          if (errors.submit) setErrors((p) => ({ ...p, submit: '' }));
-                        }}
-                        aria-pressed={checkoutProvider === 'direct'}
-                        className={`w-full text-left bg-white rounded-[14px] border-[1.5px] p-5 sm:p-6 transition-all duration-200 cursor-pointer flex flex-col justify-between ${
-                          checkoutProvider === 'direct'
-                            ? 'border-[#2563EB] shadow-[0_1px_3px_rgba(37,99,235,0.10)]'
-                            : 'border-[#D5DCE6] hover:border-[#2563EB]/60'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2 mb-5">
-                          <span className="w-9 h-9 rounded-full bg-[#F1F5F9] flex items-center justify-center text-[#0A0F1F]">
-                            <Wallet className="w-4 h-4" aria-hidden="true" />
-                          </span>
-                          <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#7B8494]">
-                            Custom P2P
-                          </span>
-                        </div>
-                        <div>
-                          <div
-                            className="text-[24px] sm:text-[26px] font-semibold uppercase text-[#0A0F1F] tracking-[0.02em] leading-[1.08]"
-                            style={{ fontFamily: "'Barlow Condensed', 'Inter', sans-serif" }}
-                          >
-                            Direct wallet link
-                          </div>
-                          <p className="text-[15px] text-[#7B8494] mt-1.5 leading-[1.4]">
-                            EVM, Solana, TRON, or Bitcoin.
-                          </p>
-                        </div>
-                      </button>
-                    </div>
-
-                    {checkoutProvider === 'paymento' ? (
-                      <p className="text-[12.5px] text-[var(--ink-soft)] leading-[1.5]">
-                        After submitting below, you’ll receive your Paymento checkout link and QR code
-                        to pay in USDT, USDC, Bitcoin, Ethereum, Solana, or other supported assets.
-                      </p>
-                    ) : (
-                      <>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                          {cryptoOptions.map((opt) => {
-                            const active = cryptoAsset === opt.id;
-                            return (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                onClick={() => handleSelectCryptoAsset(opt.id)}
-                                aria-pressed={active}
-                                className={`text-left p-4 rounded-[6px] border transition-colors duration-200 cursor-pointer flex flex-col gap-2 ${
-                                  active
-                                    ? 'border-[var(--ink)] bg-[#f4f7fc]'
-                                    : 'border-[var(--hairline)] bg-[var(--canvas)] hover:border-[#9eb1d1]'
-                                }`}
-                              >
-                                <div className="flex items-center justify-between gap-2 text-[var(--ink)]">
-                                  <span className="text-[14px] font-semibold text-[var(--ink)]">{opt.title}</span>
-                                  <span
-                                    className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                                      active ? 'border-[var(--accent)] bg-[var(--accent)]' : 'border-[var(--hairline)]'
-                                    }`}
-                                    aria-hidden="true"
-                                  >
-                                    {active && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                  </span>
-                                </div>
-                                {opt.badge && (
-                                  <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">
-                                    {opt.badge}
-                                  </span>
-                                )}
-                                <p className="text-[12px] text-[var(--ink-soft)] leading-[1.4]">{opt.subtitle}</p>
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        {/* Network selector + Receiving wallet input */}
-                        <div className="pt-4 border-t border-[var(--hairline)] space-y-4">
-                          <div>
-                            <p className="label-kicker text-[var(--ink-soft)] mb-2">Network</p>
-                            <div className="flex flex-wrap gap-2">
-                              {ASSET_OPTIONS[cryptoAsset].supportedNetworks.map((netId) => {
-                                const active = networkId === netId;
-                                return (
-                                  <button
-                                    key={netId}
-                                    type="button"
-                                    onClick={() => {
-                                      setNetworkId(netId);
-                                      if (errors.wallet) setErrors((p) => ({ ...p, wallet: '' }));
-                                    }}
-                                    aria-pressed={active}
-                                    className={`px-3.5 py-1.5 rounded-[4px] border text-[12px] font-medium cursor-pointer transition-colors ${
-                                      active
-                                        ? 'bg-[#f4f7fc] text-[var(--accent-deep)] border-[var(--accent)]'
-                                        : 'bg-[var(--canvas)] text-[var(--ink-soft)] border-[var(--hairline)] hover:text-[var(--ink)]'
-                                    }`}
-                                  >
-                                    {NETWORK_META[netId].name}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-
-                          {(() => {
-                            const activeFamily = NETWORK_META[networkId].family;
-                            const meta = WALLET_FAMILY_META[activeFamily];
-                            return (
-                              <div>
-                                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                                  <label htmlFor="bk-wallet" className="label-kicker text-[var(--ink)]">
-                                    Your {meta.label} receiving address *
-                                  </label>
-                                  <Link
-                                    to="/payments"
-                                    className="text-[12px] font-medium text-[var(--accent)] hover:underline"
-                                  >
-                                    Manage all wallets
-                                  </Link>
-                                </div>
-                                <input
-                                  id="bk-wallet"
-                                  type="text"
-                                  value={merchantWallets[activeFamily]}
-                                  onChange={(e) => {
-                                    const val = e.target.value;
-                                    setMerchantWallets((prev) => ({ ...prev, [activeFamily]: val }));
-                                    if (errors.wallet) setErrors((p) => ({ ...p, wallet: '' }));
-                                  }}
-                                  placeholder={meta.placeholder}
-                                  className="w-full px-3.5 py-2.5 rounded-[6px] border border-[var(--hairline)] focus:border-[var(--focus)] font-mono text-[13px] text-[var(--ink)]"
-                                />
-                                {errors.wallet ? (
-                                  <p role="alert" className="mt-1.5 text-[12px] text-[#b91c1c]">{errors.wallet}</p>
-                                ) : (
-                                  <p className="mt-1.5 text-[12px] text-[var(--ink-soft)]">
-                                    {meta.helpText} Saved in your browser for future payment links — never enter seed phrases.
-                                  </p>
-                                )}
-                              </div>
-                            );
-                          })()}
-                        </div>
-                      </>
-                    )}
+                    <p className="text-[12.5px] text-[var(--ink-soft)] leading-[1.5]">
+                      Pay with USDT, USDC, Bitcoin, Ethereum, Solana, or other supported cryptocurrencies on the hosted Paymento checkout page.
+                    </p>
 
                     <label className="flex items-start gap-3 pt-2 cursor-pointer">
                       <input
@@ -1459,8 +1294,7 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
                 <div className="pt-2 flex items-start gap-2.5 text-[12px] text-[var(--ink-soft)]">
                   <ShieldCheck className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" aria-hidden="true" />
                   <span>
-                    Zero-KYC direct crypto settlement. Every booking creates a shareable payment
-                    link pointing straight to your own wallet address.
+                    Secure crypto checkout processed by Paymento Commerce (USDT, USDC, ETH, BTC, and SOL).
                   </span>
                 </div>
               </div>
