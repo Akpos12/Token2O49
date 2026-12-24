@@ -332,7 +332,11 @@ export function Pay() {
         });
       }
     } catch (err) {
-      const msg = (err as { message?: string })?.message || 'Transaction cancelled or failed.';
+      const rawMsg = (err as { message?: string })?.message || '';
+      const msg =
+        /did not match the expected pattern/i.test(rawMsg)
+          ? 'Your wallet could not process that transaction request. Verify the network and wallet address, or copy the address and pay manually below.'
+          : rawMsg || 'Transaction cancelled or failed.';
       setWalletFeedback({ type: 'err', text: msg });
     } finally {
       setWalletBusy(false);
@@ -761,7 +765,7 @@ export function Pay() {
                   </div>
                 )}
 
-                <form onSubmit={handleSubmitTxHash} className="space-y-4">
+                <form onSubmit={handleSubmitTxHash} noValidate className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     <div>
                       <label htmlFor="pay-payer-name" className="block label-kicker text-[var(--ink-soft)] mb-1.5">

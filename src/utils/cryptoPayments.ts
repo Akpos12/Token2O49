@@ -395,7 +395,11 @@ function encodeUtf8Base64Url(str: string): string {
 }
 
 function decodeUtf8Base64Url(b64url: string): string {
-  const b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
+  const normalized = b64url.trim().replace(/\s+/g, '');
+  if (!normalized || !/^[A-Za-z0-9\-_=]+$/.test(normalized)) {
+    throw new Error('Invalid payment payload encoding.');
+  }
+  const b64 = normalized.replace(/-/g, '+').replace(/_/g, '/');
   const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
   const binary = atob(padded);
   const bytes = new Uint8Array(binary.length);

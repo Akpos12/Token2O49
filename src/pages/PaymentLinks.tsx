@@ -198,7 +198,7 @@ export function PaymentLinks() {
     return () => {
       active = false;
     };
-  }, [authReady, user]);
+  }, [authReady, user, isOwner]);
 
   // Pre-fill from query params (e.g. from Partners page)
   useEffect(() => {
@@ -682,6 +682,7 @@ export function PaymentLinks() {
       <Section className="pt-0 lg:pt-0">
         <form
           onSubmit={handleSaveWallets}
+          noValidate
           className="rounded-[8px] border border-[var(--hairline)] bg-[var(--canvas)] p-6 sm:p-8 space-y-6"
         >
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">

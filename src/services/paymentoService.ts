@@ -108,13 +108,32 @@ export function markPaymentoOrderProofSubmitted(token: string): void {
   }
 }
 
+async function readJsonSafely<T>(res: Response): Promise<{ ok: boolean; data: T | null; rawText: string }> {
+  const rawText = await res.text();
+  const trimmed = rawText.trim();
+  if (!trimmed || trimmed.startsWith('<')) {
+    return { ok: false, data: null, rawText };
+  }
+  try {
+    return { ok: true, data: JSON.parse(trimmed) as T, rawText };
+  } catch {
+    return { ok: false, data: null, rawText };
+  }
+}
+
 export async function fetchPaymentoStatus(): Promise<PaymentoStatusResponse> {
   try {
-    const res = await fetch('/api/paymento/status');
+    const res = await fetch('/api/paymento/status', {
+      headers: { Accept: 'application/json' },
+    });
     if (!res.ok) {
       return { configured: false, provider: 'paymento', payBaseUrl: 'https://pay.paymento.io' };
     }
-    return (await res.json()) as PaymentoStatusResponse;
+    const parsed = await readJsonSafely<PaymentoStatusResponse>(res);
+    if (!parsed.ok || !parsed.data || typeof parsed.data.configured !== 'boolean') {
+      return { configured: false, provider: 'paymento', payBaseUrl: 'https://pay.paymento.io' };
+    }
+    return parsed.data;
   } catch {
     return { configured: false, provider: 'paymento', payBaseUrl: 'https://pay.paymento.io' };
   }
@@ -125,13 +144,18 @@ export async function createPaymentoCheckout(
 ): Promise<CreatePaymentoResult> {
   const res = await fetch('/api/paymento/request', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify(input),
   });
-  const data = (await res.json()) as Partial<CreatePaymentoResult> & {
-    success?: boolean;
-    message?: string;
-  };
+  const parsed = await readJsonSafely<
+    Partial<CreatePaymentoResult> & { success?: boolean; message?: string }
+  >(res);
+  if (!parsed.ok || !parsed.data) {
+    throw new Error(
+      'Paymento checkout server is unavailable on this host. Switch to Direct Wallet Link or refresh the page.'
+    );
+  }
+  const data = parsed.data;
   if (!res.ok || !data.success || !data.token || !data.checkoutUrl) {
     throw new Error(data.message || 'Unable to create Paymento checkout session.');
   }
@@ -139,19 +163,24 @@ export async function createPaymentoCheckout(
 }
 
 export async function verifyPaymentoCheckout(token: string): Promise<VerifyPaymentoResult> {
+  const cleanToken = token.trim();
   const res = await fetch('/api/paymento/verify', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token }),
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ token: cleanToken }),
   });
-  const data = (await res.json()) as Partial<VerifyPaymentoResult> & { message?: string };
+  const parsed = await readJsonSafely<Partial<VerifyPaymentoResult> & { message?: string }>(res);
+  if (!parsed.ok || !parsed.data) {
+    throw new Error('Unable to verify Paymento checkout status right now.');
+  }
+  const data = parsed.data;
   if (!res.ok && !data.statusLabel) {
     throw new Error(data.message || 'Unable to verify Paymento checkout status.');
   }
   return {
     success: Boolean(data.success),
     message: data.message || '',
-    token: data.token || token,
+    token: data.token || cleanToken,
     orderId: data.orderId || '',
     orderStatus: data.orderStatus,
     statusLabel: data.statusLabel || 'Unknown',

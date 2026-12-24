@@ -210,12 +210,24 @@ async function startServer() {
       });
       clearTimeout(timeout);
 
-      const json = (await apiRes.json()) as {
+      const rawText = await apiRes.text();
+      let json: {
         success?: boolean;
         message?: string;
         code?: string;
         body?: { token?: string } | string;
-      };
+      } = {};
+      if (rawText.trim()) {
+        try {
+          json = JSON.parse(rawText) as typeof json;
+        } catch {
+          res.status(502).json({
+            success: false,
+            message: 'Paymento gateway returned an unexpected non-JSON response. Please try again.',
+          });
+          return;
+        }
+      }
 
       const token =
         typeof json.body === 'string'
@@ -284,7 +296,8 @@ async function startServer() {
       });
       clearTimeout(timeout);
 
-      const json = (await apiRes.json()) as {
+      const rawText = await apiRes.text();
+      let json: {
         success?: boolean;
         message?: string;
         body?: {
@@ -293,7 +306,18 @@ async function startServer() {
           orderStatus?: number;
           settlement?: Record<string, unknown>;
         };
-      };
+      } = {};
+      if (rawText.trim()) {
+        try {
+          json = JSON.parse(rawText) as typeof json;
+        } catch {
+          res.status(502).json({
+            success: false,
+            message: 'Paymento verification returned an unexpected response. Please try again.',
+          });
+          return;
+        }
+      }
 
       const orderStatus = typeof json.body?.orderStatus === 'number' ? json.body.orderStatus : undefined;
       const statusLabel = orderStatus !== undefined ? ORDER_STATUS_LABELS[orderStatus] || `Status ${orderStatus}` : 'Unknown';
@@ -337,12 +361,45 @@ async function startServer() {
     res.redirect(302, `/#/paymento/return${qs ? `?${qs}` : ''}`);
   });
 
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ success: false, message: 'API endpoint not found.' });
+  });
+
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
+    process.env.DISABLE_HMR = 'true';
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+        watch: null,
+      },
       appType: 'spa',
+    });
+    app.get('/@vite/client', async (_req: Request, res: Response, next) => {
+      try {
+        const transformed = await vite.transformRequest('/@vite/client');
+        if (!transformed?.code) {
+          next();
+          return;
+        }
+        const patched = transformed.code
+          .replace(
+            'transport.connect(createHMRHandler(handleMessage));',
+            '/* HMR WebSocket disabled */'
+          )
+          .replace('await wsTransport.connect(handlers);', 'return;')
+          .replace('wsTransport.send(data);', '/* HMR disabled */');
+        res.status(200).set({
+          'Content-Type': 'application/javascript; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+        res.send(patched);
+      } catch {
+        next();
+      }
     });
     app.use(vite.middlewares);
   } else {

@@ -179,7 +179,7 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
     return () => {
       active = false;
     };
-  }, [authReady, user]);
+  }, [authReady, user, isOwner]);
 
   // Reset confirmation view cleanly when switching cities
   useEffect(() => {
@@ -404,9 +404,11 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
         setStep('confirmed');
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } catch (err) {
-        setErrors({
-          submit: err instanceof Error ? err.message : 'Unable to start Paymento checkout.',
-        });
+        const rawMsg = err instanceof Error ? err.message : '';
+        const friendlyMsg = /did not match the expected pattern/i.test(rawMsg)
+          ? 'Paymento checkout could not be reached from this host. Please try again or choose Direct Wallet Link.'
+          : rawMsg || 'Unable to start Paymento checkout.';
+        setErrors({ submit: friendlyMsg });
       } finally {
         setSubmittingCheckout(false);
       }
@@ -533,8 +535,14 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
           // Best-effort control room log
         }
       }
-    } catch {
-      // Ignore transient errors
+    } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : '';
+      setErrors((p) => ({
+        ...p,
+        submit: rawMsg && !/did not match the expected pattern/i.test(rawMsg)
+          ? rawMsg
+          : 'Unable to check Paymento status right now. Please try again shortly.',
+      }));
     } finally {
       setVerifyingStatus(false);
     }
@@ -935,7 +943,7 @@ export function Tickets({ city, cartByCity, onUpdateCart, onClearCityCart }: Tic
 
                   {/* Promo code row */}
                   <div className="rounded-[8px] border border-[var(--hairline)] p-5 bg-[var(--canvas)]">
-                    <form onSubmit={handleApplyPromo} className="flex flex-col sm:flex-row sm:items-end gap-3">
+                    <form onSubmit={handleApplyPromo} noValidate className="flex flex-col sm:flex-row sm:items-end gap-3">
                       <div className="flex-1 min-w-0">
                         <label htmlFor="promo-code-input" className="block label-kicker text-[var(--ink-soft)] mb-2">
                           Promo or partner code (try TOKEN10)
